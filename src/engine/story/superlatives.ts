@@ -46,7 +46,7 @@ const RULES: Rule[] = [
   { title: 'Words Per Minute Champion', pick: (m) => m.words, line: (v) => `${s(v, 'word')} typed this year. That is a novel.` },
 ];
 
-export const MAX_HALL = 50;
+export const MAX_HALL = 70;
 
 export function superlatives(stats: GroupStats): Award[] {
   const members = stats.members.filter((m) => m.messages > 0);

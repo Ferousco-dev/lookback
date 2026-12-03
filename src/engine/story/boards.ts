@@ -2,12 +2,14 @@ import type { GroupStats, MemberStat } from '../analytics/group';
 import { displayName } from '../ai/interpret';
 
 export type BoardColor = 'lavender' | 'yellow' | 'green' | 'red' | 'cream' | 'coal';
+export type BoardLayout = 'podium' | 'receipt' | 'bars';
 
 export interface Board {
   key: string;
   title: string;
   unit: string;
   color: BoardColor;
+  layout: BoardLayout;
   rows: { name: string; count: number }[];
   headline: string;
   body: string;
@@ -35,6 +37,21 @@ export const BOARD_SPECS: Spec[] = [
     key: 'couples', title: 'Campus Couples (Allegedly)', unit: 'replies',
     headline: (name) => `${name}: we see you o`,
     body: (_, v) => `${v} quick replies to each other. Na only friends? Okay. We are watching quietly.`,
+  },
+  {
+    key: 'angry', title: 'The Angry Bosses', unit: 'shouts', pick: (m) => m.shouts + m.exclaims,
+    headline: (name) => `${name}, who offended you?`,
+    body: (_, v) => `${v} messages in CAPS or with "!!" and "??". Calm down, oga. Nobody is owing you.`,
+  },
+  {
+    key: 'tags', title: 'The Tag Gang', unit: 'tags', pick: (m) => m.mentions,
+    headline: (name) => `${name} tags people like it is free`,
+    body: (_, v) => `${v} @mentions this year. Some of us have notifications PTSD because of you.`,
+  },
+  {
+    key: 'night', title: 'Night Shift Supervisors', unit: 'after midnight', pick: (m) => m.night,
+    headline: (name) => `${name} does not sleep`,
+    body: (_, v) => `${v} messages between midnight and 5AM. Who is paying for this light?`,
   },
   {
     key: 'morning', title: 'Morning Devotion Crew', unit: 'before 9AM', pick: (m) => m.early,
@@ -130,11 +147,13 @@ export const BOARD_SPECS: Spec[] = [
 
 export const MAX_BOARDS = 18;
 
-export function buildBoards(stats: GroupStats): Map<string, Board> {
+export function buildBoards(stats: GroupStats, only?: readonly string[]): Map<string, Board> {
   const out = new Map<string, Board>();
   const colors: BoardColor[] = ['lavender', 'yellow', 'green', 'red', 'cream', 'coal'];
   const members = stats.members.filter((m) => displayName(m.name).trim());
-  BOARD_SPECS.forEach((spec, i) => {
+  const layouts: BoardLayout[] = ['podium', 'receipt', 'bars'];
+  const specs = only ? only.map((k) => BOARD_SPECS.find((s) => s.key === k)).filter((s): s is Spec => !!s) : BOARD_SPECS;
+  specs.forEach((spec, i) => {
     let rows: { name: string; count: number }[];
     if (spec.key === 'bench') rows = members.slice(5, 10).map((m) => ({ name: displayName(m.name), count: m.messages }));
     else if (spec.key === 'couples') rows = stats.duos.slice(0, 5).map((d) => ({ name: `${displayName(d.a)} & ${displayName(d.b)}`, count: d.count }));
@@ -151,6 +170,7 @@ export function buildBoards(stats: GroupStats): Map<string, Board> {
       title: spec.title,
       unit: spec.unit,
       color: colors[i % colors.length]!,
+      layout: layouts[i % layouts.length]!,
       rows,
       headline: spec.headline(top.name, n(top.count)),
       body: spec.body(top.name, n(top.count)),

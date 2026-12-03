@@ -1,6 +1,6 @@
 import { motion, useReducedMotion, type TargetAndTransition } from 'motion/react';
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import { Logo } from './Logo';
+import nacos from './assets/brand/nacos.webp';
 
 export const COLORS = {
   coal: '#272727',
@@ -13,18 +13,21 @@ export const COLORS = {
 
 export type Tone = 'coal' | 'cream';
 export type Accent = 'yellow' | 'lavender' | 'red' | 'green';
+export const ACCENTS: Accent[] = ['lavender', 'yellow', 'green', 'red'];
 
 const BG = import.meta.glob('./assets/bg/*.jpg', { eager: true, import: 'default' }) as Record<string, string>;
 export const bg = (n: number) => BG[`./assets/bg/bg-${String(n).padStart(2, '0')}.jpg`];
+export const LOGO = nacos;
 
-export const spring = { type: 'spring', stiffness: 340, damping: 34 } as const;
+export const spring = { type: 'spring', stiffness: 260, damping: 26 } as const;
+export const bouncy = { type: 'spring', stiffness: 420, damping: 18 } as const;
 export const n = (x: number) => x.toLocaleString('en-US');
 
 export function fit(text: string, width: number, max: number, min: number, ratio = 0.88): number {
-  return Math.round(Math.max(min, Math.min(max, width / Math.max(1, text.length * ratio))));
+  return Math.round(Math.max(min, Math.min(max, width / Math.max(1, [...text].length * ratio))));
 }
 
-export function useCountUp(target: number, active: boolean, onTick?: () => void): number {
+export function useCountUp(target: number, active = true, delay = 250): number {
   const reduce = useReducedMotion();
   const [value, setValue] = useState(reduce ? target : 0);
   useEffect(() => {
@@ -34,26 +37,23 @@ export function useCountUp(target: number, active: boolean, onTick?: () => void)
     }
     let raf = 0;
     let start: number | undefined;
-    const duration = Math.min(1600, 600 + Math.log10(target + 1) * 300);
+    const duration = Math.min(1800, 700 + Math.log10(target + 1) * 260);
     const step = (t: number) => {
-      start ??= t;
-      const p = Math.min(1, (t - start) / duration);
-      setValue(Math.round(target * (1 - (1 - p) ** 3)));
-      if (p < 1) {
-        onTick?.();
-        raf = requestAnimationFrame(step);
-      }
+      start ??= t + delay;
+      const p = Math.max(0, Math.min(1, (t - start) / duration));
+      setValue(Math.round(target * (1 - (1 - p) ** 4)));
+      if (p < 1) raf = requestAnimationFrame(step);
     };
     raf = requestAnimationFrame(step);
     return () => cancelAnimationFrame(raf);
-  }, [target, active, reduce, onTick]);
+  }, [target, active, reduce, delay]);
   return value;
 }
 
 const MAX_STRETCH = 1.3;
 export const vy = (y: number) => `calc(${y}px * var(--k, 1))`;
 
-export function Canvas({ tone, image, groupName, fill, foot = true, children }: { tone: Tone; image?: string; groupName: string | null; fill?: string; foot?: boolean; children: ReactNode }) {
+export function Canvas({ tone, image, fill, grain = true, children }: { tone: Tone; image?: string; fill?: string; grain?: boolean; children: ReactNode }) {
   const wrap = useRef<HTMLDivElement>(null);
   const [box, setBox] = useState({ s: 0.35, x: 0, y: 0, h: 1920 });
   useLayoutEffect(() => {
@@ -72,26 +72,33 @@ export function Canvas({ tone, image, groupName, fill, foot = true, children }: 
   const paper = fill ?? (tone === 'coal' ? COLORS.coal : COLORS.cream);
   return (
     <div ref={wrap} className="canvas-wrap" style={{ background: paper }}>
-      <div className="canvas" style={{ height: box.h, transform: `translate(${box.x}px, ${box.y}px) scale(${box.s})`, color: ink, background: paper, '--ink': ink, '--paper': paper, '--k': box.h / 1920 } as CSSProperties}>
+      <div
+        className="canvas"
+        style={{ height: box.h, transform: `translate(${box.x}px, ${box.y}px) scale(${box.s})`, color: ink, background: paper, '--ink': ink, '--paper': paper, '--k': box.h / 1920 } as CSSProperties}
+      >
         {image && (
-          <motion.img className="bg" src={image} alt="" initial={{ scale: 1.08, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ duration: 1.1, ease: [0.2, 0.7, 0.2, 1] }} />
+          <motion.img className="bg" src={image} alt="" initial={{ scale: 1.12, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ duration: 1.4, ease: [0.16, 1, 0.3, 1] }} />
         )}
         {children}
-        {foot && <footer className="foot" style={{ color: ink, '--logo-ink': paper } as CSSProperties}>
-          <Logo />
-          <span>LOOKBACK · {(groupName ?? 'THE GROUP').toUpperCase()}</span>
-        </footer>}
+        {grain && <div className="grain" aria-hidden="true" />}
+        <footer className="foot" data-share-only>
+          <img src={nacos} alt="" />
+          <span>THE LOOKBACK · 2026</span>
+        </footer>
       </div>
     </div>
   );
 }
 
-type RevealKind = 'up' | 'wipe' | 'pop' | 'fade' | 'left';
+type RevealKind = 'up' | 'wipe' | 'pop' | 'fade' | 'left' | 'right' | 'drop' | 'tilt';
 
 const VARIANTS: Record<RevealKind, { initial: TargetAndTransition; animate: TargetAndTransition }> = {
-  up: { initial: { opacity: 0, y: 70 }, animate: { opacity: 1, y: 0 } },
-  left: { initial: { opacity: 0, x: -90 }, animate: { opacity: 1, x: 0 } },
-  pop: { initial: { opacity: 0, scale: 0.6 }, animate: { opacity: 1, scale: 1 } },
+  up: { initial: { opacity: 0, y: 90 }, animate: { opacity: 1, y: 0 } },
+  left: { initial: { opacity: 0, x: -140 }, animate: { opacity: 1, x: 0 } },
+  right: { initial: { opacity: 0, x: 140 }, animate: { opacity: 1, x: 0 } },
+  pop: { initial: { opacity: 0, scale: 0.4 }, animate: { opacity: 1, scale: 1 } },
+  drop: { initial: { opacity: 0, y: -160, rotate: -6 }, animate: { opacity: 1, y: 0, rotate: 0 } },
+  tilt: { initial: { opacity: 0, rotate: 8, scale: 0.8 }, animate: { opacity: 1, rotate: 0, scale: 1 } },
   fade: { initial: { opacity: 0 }, animate: { opacity: 1 } },
   wipe: { initial: { clipPath: 'inset(0 100% 0 0)' }, animate: { clipPath: 'inset(0 0% 0 0)' } },
 };
@@ -103,6 +110,7 @@ export function At({
   center,
   kind = 'up',
   delay = 0,
+  bounce,
   className,
   style,
   children,
@@ -113,20 +121,22 @@ export function At({
   center?: boolean;
   kind?: RevealKind;
   delay?: number;
+  bounce?: boolean;
   className?: string;
   style?: CSSProperties;
   children: ReactNode;
 }) {
   const v = VARIANTS[kind];
   const pos: CSSProperties = center ? { left: 0, right: 0, top: vy(y), textAlign: 'center' } : { left: x, top: vy(y), width: w };
+  const transition = kind === 'wipe' ? { duration: 0.7, ease: [0.65, 0, 0.35, 1] as const, delay } : { ...(bounce ? bouncy : spring), delay };
   return (
-    <motion.div className={`at${className ? ` ${className}` : ''}`} style={{ ...pos, ...style }} initial={v.initial} animate={v.animate} transition={{ ...spring, delay }}>
+    <motion.div className={`at${className ? ` ${className}` : ''}`} style={{ ...pos, ...style }} initial={v.initial} animate={v.animate} transition={transition}>
       {children}
     </motion.div>
   );
 }
 
-export function Mark({ children, size, fill = 'var(--ink)', ink = 'var(--paper)', pad = 10, font = 'display' }: { children: ReactNode; size: number; fill?: string; ink?: string; pad?: number; font?: 'display' | 'body' }) {
+export function Mark({ children, size, fill = 'var(--ink)', ink = 'var(--paper)', pad = 14, font = 'display' }: { children: ReactNode; size: number; fill?: string; ink?: string; pad?: number; font?: 'display' | 'body' }) {
   return (
     <span className={`mark ${font}`} style={{ fontSize: size, background: fill, color: ink, padding: `0 ${pad}px` }}>
       {children}
@@ -136,51 +146,75 @@ export function Mark({ children, size, fill = 'var(--ink)', ink = 'var(--paper)'
 
 export function Big({ children, size, color, stroke }: { children: ReactNode; size: number; color: string; stroke: string }) {
   return (
-    <span className="big" style={{ fontSize: size, color, WebkitTextStroke: `${Math.max(2, size / 90)}px ${stroke}` }}>
+    <span className="big" style={{ fontSize: size, color, WebkitTextStroke: `${Math.max(3, size / 80)}px ${stroke}` }}>
       {children}
     </span>
   );
 }
 
-function hash(s: string): number {
+export function hash(s: string): number {
   let h = 2166136261;
   for (const c of s) h = Math.imul(h ^ c.codePointAt(0)!, 16777619);
   return h >>> 0;
 }
 
 export function initials(name: string): string {
-  const digits = /(\d{3})$/.exec(name)?.[1];
-  if (name.startsWith('###') && digits) return digits;
+  const digits = /(\d{3,4})$/.exec(name)?.[1];
+  if (name.startsWith('###') && digits) return digits.slice(-2);
   const parts = name.replace(/[^\p{L}\s]/gu, ' ').trim().split(/\s+/).filter(Boolean);
-  return (parts.length > 1 ? parts[0]![0]! + parts[1]![0]! : (parts[0] ?? '?').slice(0, 2)).toUpperCase();
+  const first = [...(parts[0] ?? '?')];
+  return (parts.length > 1 ? first[0]! + [...parts[1]!][0]! : first.slice(0, 2).join('')).toUpperCase();
 }
 
-const AVATAR_FILLS: Accent[] = ['lavender', 'yellow', 'green', 'red'];
+export const accentFor = (name: string): Accent => ACCENTS[hash(name) % ACCENTS.length]!;
 
-export function Avatar({ name, size, round, border, fill }: { name: string; size: number; round?: boolean; border?: string; fill?: Accent }) {
-  const color = COLORS[fill ?? AVATAR_FILLS[hash(name) % AVATAR_FILLS.length]!];
+export function Avatar({ name, size, border, fill, square }: { name: string; size: number; border?: string; fill?: Accent; square?: boolean }) {
+  const color = COLORS[fill ?? accentFor(name)];
+  const ring = border ? `${Math.max(4, size / 40)}px solid ${border}` : undefined;
   return (
-    <span
-      className="avatar"
-      style={{ width: size, height: size, borderRadius: round ? '50%' : 0, background: color, border: border ? `${Math.max(4, size / 52)}px solid ${border}` : undefined, fontSize: size * 0.36 }}
-      aria-hidden="true"
-    >
+    <span className="avatar" style={{ width: size, height: size, borderRadius: square ? size * 0.12 : '50%', background: color, border: ring, fontSize: size * 0.36 }} aria-hidden="true">
+      <span className="avatar-shine" />
       {initials(name)}
     </span>
   );
 }
 
-export function Caption({ y, headline, body, center, delay = 0.35 }: { y: number; headline: string; body?: string; center?: boolean; delay?: number }) {
+export function Caption({ headline, body, note, center, delay = 0.45, plain }: { headline: string; body?: string; note?: string; center?: boolean; delay?: number; plain?: boolean }) {
   return (
-    <At x={76} y={y} w={928} kind="up" delay={delay} style={{ textAlign: center ? 'center' : 'left' }}>
-      <h1 className="cap-h">
+    <motion.div className="at caption" style={{ left: 70, width: 940, textAlign: center ? 'center' : 'left' }} initial={{ opacity: 0, y: 90 }} animate={{ opacity: 1, y: 0 }} transition={{ ...spring, delay }}>
+      <h1 className={`cap-h${plain ? ' plain' : ''}`}>
         <span className="hl">{headline}</span>
       </h1>
       {body && (
-        <p className="cap-b">
+        <p className={`cap-b${plain ? ' plain' : ''}`}>
           <span className="hl">{body}</span>
         </p>
       )}
+      {note && <p className="note" style={{ marginTop: 22 }}>{note}</p>}
+    </motion.div>
+  );
+}
+
+export function Header({ y, text, tone = 'coal', delay = 0.05, size = 52 }: { y: number; text: string; tone?: Tone; delay?: number; size?: number }) {
+  const fill = tone === 'coal' ? COLORS.cream : COLORS.coal;
+  const ink = tone === 'coal' ? COLORS.coal : COLORS.cream;
+  return (
+    <At y={y} center kind="wipe" delay={delay}>
+      <Mark size={size} fill={fill} ink={ink} pad={22}>
+        {text}
+      </Mark>
     </At>
+  );
+}
+
+export function Stagger({ children, delay = 0.2, step = 0.09, className, style }: { children: ReactNode[]; delay?: number; step?: number; className?: string; style?: CSSProperties }) {
+  return (
+    <div className={className} style={style}>
+      {children.map((c, i) => (
+        <motion.div key={i} initial={{ opacity: 0, y: 60 }} animate={{ opacity: 1, y: 0 }} transition={{ ...spring, delay: delay + i * step }}>
+          {c}
+        </motion.div>
+      ))}
+    </div>
   );
 }

@@ -3,13 +3,13 @@ export const AI_LIMITS = {
   maxWordCandidates: 150,
   maxBusyDays: 5,
   maxSamplePerDay: 40,
-  maxAwardees: 40,
+  maxAwardees: 80,
   maxSamplePerMember: 6,
 } as const;
 
 export const DEFAULT_GEMINI_MODEL = 'gemini-3.5-flash-lite';
 
-export const MAX_AWARDS = 35;
+export const MAX_AWARDS = 70;
 
 export const AWARD_IDEAS = [
   'Chief Disturber',

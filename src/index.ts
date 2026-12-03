@@ -1,6 +1,5 @@
 export { createSession, toSessionError, type LookbackSession, type SessionState, type SessionError } from './app/session';
 export { getSession, useLookback } from './app/useLookback';
-export { createSoundPlayer, type SoundName, type SoundPlayer } from './app/sound';
 export { appConfig, readConfig, type AppConfig } from './config/env';
 export { buildLookback, readChat, type LookbackResult } from './engine/pipeline';
 export { parseWhatsApp, decodeChatFile } from './engine/parse/whatsapp';
