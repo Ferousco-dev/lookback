@@ -63,3 +63,4 @@ chats/
 # Generated decks and websites contain group members’ names
 .lookback/
 websites/
+src/ui/assets/song.*

@@ -38,7 +38,7 @@ const good = {
   groupPersonality: { title: 'The Night Shift', line: 'Never fully asleep.' },
   captions: [
     { chapter: 'cover', headline: 'SWE, the year in messages', body: 'Here is how the class talked.' },
-    { chapter: 'top-yappers', headline: 'Someone sent 99,999 messages', body: 'Invented.' },
+    { chapter: 'main-characters', headline: 'Someone sent 99,999 messages', body: 'Invented.' },
     { chapter: 'deleted', headline: 'Secrets were kept', body: 'As Tobi said, the lecturer said test is next week.' },
   ],
 };
@@ -47,8 +47,8 @@ describe('facts sent to Gemini', () => {
   it('masks phone-number names and strips links', () => {
     const json = JSON.stringify(facts);
     expect(json).not.toContain('801 234 5678');
-    expect(json).toContain('### *** 678');
-    expect(json).not.toContain('5678');
+    expect(json).toContain('### *** 5678');
+    expect(json).not.toContain('801 234');
     expect(json).not.toContain('drive.google.com');
   });
 
@@ -76,7 +76,7 @@ describe('validate', () => {
 
   it('drops invented numbers and quoted messages', () => {
     expect(out.captions.cover).toBeDefined();
-    expect(out.captions['top-yappers']).toBeUndefined();
+    expect(out.captions['main-characters']).toBeUndefined();
     expect(out.captions.deleted).toBeUndefined();
     expect(out.dropped.map((d) => d.reason)).toEqual(expect.arrayContaining(['numbers not in facts: 99,999', 'quotes a message']));
   });
@@ -88,12 +88,12 @@ describe('story', () => {
     const ids = chapters.map((c) => c.id);
     expect(ids[0]).toBe('cover');
     expect(ids.at(-1)).toBe('final-flyer');
-    expect(ids).toEqual(expect.arrayContaining(['headline-act', 'top-yappers', 'night-crew', 'course-rep']));
+    expect(ids).toEqual(expect.arrayContaining(['big-number', 'headline-act', 'main-characters', 'clock', 'ghosts']));
     expect(ids).not.toContain('silent-majority' as never);
     expect(ids).toContain('awards');
     const hall = chapters.find((c) => c.id === 'awards');
     expect(hall?.id === 'awards' && hall.data.awards.length).toBeGreaterThanOrEqual(10);
-    expect(ids).not.toContain('voice-notes');
+    expect(ids.length).toBeLessThanOrEqual(32);
     for (const c of chapters) {
       expect(c.captionSource).toBe('fallback');
       expect(`${c.caption.headline} ${c.caption.body}`).not.toMatch(/undefined|NaN|null|\[object/);
@@ -111,7 +111,7 @@ describe('story', () => {
   });
 
   it('shows phone-number members safely', () => {
-    expect(displayName('+234 801 234 5678')).toBe('### *** 678');
+    expect(displayName('+234 801 234 5678')).toBe('### *** 5678');
     expect(JSON.stringify(buildStory(stats, null))).not.toContain('801 234 5678');
   });
 
@@ -121,7 +121,6 @@ describe('story', () => {
     expect(llm.calls).toHaveLength(1);
     const ids = result.chapters.map((c) => c.id);
     expect(ids).toContain('awards');
-    expect(result.chapters.find((c) => c.id === 'course-rep')!.data).toMatchObject({ source: 'ai', name: 'Course Rep 📚' });
     expect(result.chapters.find((c) => c.id === 'headline-act')!.data).toMatchObject({ topic: 'Panic before the 201 test' });
     expect(result.chapters.find((c) => c.id === 'cover')!.captionSource).toBe('ai');
   });

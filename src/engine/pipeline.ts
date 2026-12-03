@@ -10,6 +10,7 @@ export interface PipelineOptions {
   llm?: LlmClient | null;
   signal?: AbortSignal;
   onProgress?: ProgressFn;
+  queens?: readonly string[];
 }
 
 export interface LookbackResult {
@@ -42,7 +43,7 @@ export async function buildLookback(chat: ParsedChat, opts: PipelineOptions = {}
   if (opts.llm) {
     progress({ stage: 'interpreting', detail: 'Handing out the awards' });
     try {
-      ai = await interpret(opts.llm, buildFacts(stats, chat), plannedChapters(stats), quoteChecker(chat), opts.signal);
+      ai = await interpret(opts.llm, buildFacts(stats, chat, new Set(opts.queens ?? [])), plannedChapters(stats, { queens: opts.queens }), quoteChecker(chat), opts.signal);
     } catch (e) {
       if (opts.signal?.aborted) throw e;
       aiError = e instanceof Error ? e.message : String(e);
@@ -50,7 +51,7 @@ export async function buildLookback(chat: ParsedChat, opts: PipelineOptions = {}
   }
 
   progress({ stage: 'stories', detail: 'Printing the flyers' });
-  const chapters = buildStory(stats, ai);
+  const chapters = buildStory(stats, ai, { queens: opts.queens });
   progress({ stage: 'done', detail: `${chapters.length} slides ready` });
 
   const { messages, events, ...meta } = chat;

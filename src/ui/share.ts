@@ -3,6 +3,7 @@ import { toBlob } from 'html-to-image';
 export async function shareSlide(root: HTMLElement | null, title: string, slide: number): Promise<'shared' | 'saved' | 'failed'> {
   const canvas = root?.querySelector<HTMLElement>('.slide:last-of-type .canvas');
   if (!canvas) return 'failed';
+  canvas.classList.add('sharing');
   try {
     const blob = await toBlob(canvas, { width: 1080, height: canvas.offsetHeight, pixelRatio: 1, style: { transform: 'none' }, filter: (n) => !(n instanceof HTMLElement && n.dataset.noshare !== undefined) });
     if (!blob) return 'failed';
@@ -23,5 +24,7 @@ export async function shareSlide(root: HTMLElement | null, title: string, slide:
     return 'saved';
   } catch {
     return 'failed';
+  } finally {
+    canvas.classList.remove('sharing');
   }
 }

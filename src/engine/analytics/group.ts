@@ -7,6 +7,10 @@ const ANSWER_WINDOW_MS = 15 * 60_000;
 const BURST_WINDOW_MS = 3 * 3_600_000;
 const MAX_BURSTS = 5;
 const TOP = 10;
+const RALLY_GAP_MS = 5 * 60_000;
+const RALLY_MIN = 6;
+const PRICE_RE = /(?:₦|#|\bN)\s?\d[\d,]{2,}|\b\d+(?:\.\d+)?\s?k\b/i;
+const DISTINCT_MIN = 3;
 
 const URL_RE = /https?:\/\/[^\s<>()]+/gi;
 const PICTO_RE = /\p{Extended_Pictographic}/u;
@@ -26,6 +30,8 @@ export interface MemberStat {
   deleted: number;
   edited: number;
   links: number;
+  channels: number;
+  channelSet: Set<string>;
   questions: number;
   answers: number;
   starters: number;
@@ -49,6 +55,10 @@ export interface MemberStat {
   doubleTexts: number;
   mentions: number;
   longestAbsence: number;
+  prices: number;
+  inquiries: number;
+  pulled: number;
+  distinct: string[];
 }
 
 export interface Burst {
@@ -68,6 +78,7 @@ export interface GroupStats {
     text: number;
     media: number;
     deleted: number;
+    edited: number;
     words: number;
     emoji: number;
     links: number;
@@ -83,7 +94,8 @@ export interface GroupStats {
   bursts: Burst[];
   duo: { a: string; b: string; count: number } | null;
   duos: { a: string; b: string; count: number }[];
-  months: { key: string; count: number }[];
+  beefs: { a: string; b: string; rallies: number; longest: number }[];
+  months: { key: string; count: number; partial: boolean }[];
   peakMonth: string | null;
   quietestMonth: string | null;
   emoji: Count[];
@@ -217,10 +229,10 @@ export function computeGroupStats(chat: ParsedChat, year: number | null = defaul
     let s = members.get(name);
     if (!s) {
       s = {
-        name, messages: 0, words: 0, media: {}, deleted: 0, edited: 0, links: 0, questions: 0, answers: 0, starters: 0, night: 0,
+        name, messages: 0, words: 0, media: {}, deleted: 0, edited: 0, links: 0, channels: 0, channelSet: new Set(), questions: 0, answers: 0, starters: 0, night: 0,
         peakHour: null, signatureEmoji: null, activeDays: 0, first: ts, last: ts,
         early: 0, weekend: 0, lecture: 0, oneWord: 0, essays: 0, longestWords: 0, emojiCount: 0, shouts: 0, exclaims: 0,
-        killers: 0, firstOfDay: 0, doubleTexts: 0, mentions: 0, longestAbsence: 0,
+        killers: 0, firstOfDay: 0, doubleTexts: 0, mentions: 0, longestAbsence: 0, prices: 0, inquiries: 0, pulled: 0, distinct: [],
         hours: new Array<number>(24).fill(0), emoji: new Map(), days: new Set(),
       };
       members.set(name, s);
@@ -238,7 +250,20 @@ export function computeGroupStats(chat: ParsedChat, year: number | null = defaul
   let longest: { name: string; words: number } | null = null;
   let lastQuestion: { author: string; ts: number; answered: boolean } | null = null;
   const pairs = new Map<string, number>();
+  const rallies = new Map<string, { rallies: number; longest: number }>();
+  const memberWords = new Map<string, Map<string, number>>();
+  const groupWords = new Map<string, number>();
+  let lastPrice: { author: string; ts: number; buyers: Set<string> } | null = null;
+  let rally = { key: '', len: 0 };
   let run = 0;
+  const closeRally = () => {
+    if (rally.len >= RALLY_MIN) {
+      const r = rallies.get(rally.key) ?? { rallies: 0, longest: 0 };
+      r.rallies++;
+      r.longest = Math.max(r.longest, rally.len);
+      rallies.set(rally.key, r);
+    }
+  };
 
   messages.forEach((m, i) => {
     const s = member(m.author, m.ts);
@@ -262,6 +287,19 @@ export function computeGroupStats(chat: ParsedChat, year: number | null = defaul
     if (before && before.author !== m.author && m.ts - before.ts <= ANSWER_WINDOW_MS) {
       const key = [before.author, m.author].sort().join('\u0000');
       pairs.set(key, (pairs.get(key) ?? 0) + 1);
+      member(before.author, before.ts).pulled++;
+    }
+    const twoBack = messages[i - 2];
+    if (before && before.author !== m.author && m.ts - before.ts <= RALLY_GAP_MS) {
+      const key = [before.author, m.author].sort().join('\u0000');
+      if (key === rally.key && twoBack?.author === m.author) rally.len++;
+      else {
+        closeRally();
+        rally = { key, len: 2 };
+      }
+    } else {
+      closeRally();
+      rally = { key: '', len: 0 };
     }
     s.hours[hour]!++;
     s.days.add(dateKey(m.ts));
@@ -288,7 +326,7 @@ export function computeGroupStats(chat: ParsedChat, year: number | null = defaul
       const letters = m.text.replace(/[^\p{L}]/gu, '');
       if (letters.length >= 4 && letters === letters.toUpperCase() && letters !== letters.toLowerCase()) s.shouts++;
       if (/[!?]{2,}/.test(m.text)) s.exclaims++;
-      s.mentions += (m.text.match(/@\d{5,}/g) ?? []).length;
+      s.mentions += (m.text.match(/(?:^|\s)@[\p{L}\p{N}+~]/gu) ?? []).length;
     }
     words += w;
     if (!longest || w > longest.words) longest = { name: m.author, words: w };
@@ -301,6 +339,11 @@ export function computeGroupStats(chat: ParsedChat, year: number | null = defaul
     for (const url of m.text.match(URL_RE) ?? []) {
       s.links++;
       links++;
+      const channel = /whatsapp\.com\/channel\/([\w-]+)/i.exec(url)?.[1];
+      if (channel) {
+        s.channels++;
+        s.channelSet.add(channel);
+      }
       try {
         const host = new URL(url).hostname.replace(/^www\./, '');
         domains.set(host, (domains.get(host) ?? 0) + 1);
@@ -308,6 +351,21 @@ export function computeGroupStats(chat: ParsedChat, year: number | null = defaul
     }
 
     if (m.kind !== 'text') return;
+    if (lastPrice && m.author !== lastPrice.author && m.ts - lastPrice.ts <= ANSWER_WINDOW_MS && !lastPrice.buyers.has(m.author)) {
+      s.inquiries++;
+      lastPrice.buyers.add(m.author);
+    }
+    if (PRICE_RE.test(m.text.replace(URL_RE, ' '))) {
+      s.prices++;
+      lastPrice = { author: m.author, ts: m.ts, buyers: new Set() };
+    }
+    const mw = memberWords.get(m.author) ?? new Map<string, number>();
+    memberWords.set(m.author, mw);
+    for (const word of new Set(wordsIn(m.text))) {
+      if (word.length < 3) continue;
+      mw.set(word, (mw.get(word) ?? 0) + 1);
+      groupWords.set(word, (groupWords.get(word) ?? 0) + 1);
+    }
     if (lastQuestion && !lastQuestion.answered && m.author !== lastQuestion.author && m.ts - lastQuestion.ts <= ANSWER_WINDOW_MS && !m.text.includes('?')) {
       s.answers++;
       lastQuestion.answered = true;
@@ -317,6 +375,14 @@ export function computeGroupStats(chat: ParsedChat, year: number | null = defaul
       lastQuestion = { author: m.author, ts: m.ts, answered: false };
     }
   });
+  closeRally();
+
+  const distinctFor = (name: string) =>
+    [...(memberWords.get(name) ?? [])]
+      .filter(([w, c]) => c >= DISTINCT_MIN && c / groupWords.get(w)! >= 0.3)
+      .sort((a, b) => b[1] / groupWords.get(b[0])! - a[1] / groupWords.get(a[0])! || b[1] - a[1])
+      .slice(0, 10)
+      .map(([w]) => w);
 
   const memberList: MemberStat[] = [...members.values()]
     .map(({ hours: h, emoji, days, ...rest }) => ({
@@ -324,6 +390,7 @@ export function computeGroupStats(chat: ParsedChat, year: number | null = defaul
       peakHour: argmax(h),
       signatureEmoji: top(emoji, 1)[0]?.key ?? null,
       activeDays: days.size,
+      distinct: distinctFor(rest.name),
     }))
     .sort((a, b) => b.messages - a.messages || a.name.localeCompare(b.name));
 
@@ -345,8 +412,13 @@ export function computeGroupStats(chat: ParsedChat, year: number | null = defaul
   }
 
   const monthCounts = countBy(messages.map((m) => dateKey(m.ts).slice(0, 7)));
-  const months = [...monthCounts].map(([key, count]) => ({ key, count })).sort((a, b) => a.key.localeCompare(b.key));
-  const byCount = [...months].sort((a, b) => b.count - a.count);
+  const firstDay = dayKeys[0] ?? '';
+  const lastDay = dayKeys.at(-1) ?? '';
+  const monthEnd = (key: string) => new Date(Date.UTC(Number(key.slice(0, 4)), Number(key.slice(5, 7)), 0)).getUTCDate();
+  const partial = (key: string) => (firstDay.startsWith(key) && !firstDay.endsWith('-01')) || (lastDay.startsWith(key) && Number(lastDay.slice(8)) < monthEnd(key));
+  const months = [...monthCounts].map(([key, count]) => ({ key, count, partial: partial(key) })).sort((a, b) => a.key.localeCompare(b.key));
+  const whole = months.filter((m) => !m.partial);
+  const byCount = [...(whole.length >= 2 ? whole : months)].sort((a, b) => b.count - a.count);
   const leader = (pick: (s: MemberStat) => number) => top(new Map(memberList.map((s) => [s.name, pick(s)])), 5);
   const from = dayKeys[0] ?? '';
   const to = dayKeys.at(-1) ?? '';
@@ -360,14 +432,15 @@ export function computeGroupStats(chat: ParsedChat, year: number | null = defaul
       text: messages.filter((m) => m.kind === 'text').length,
       media: messages.filter((m) => m.kind === 'media').length,
       deleted: messages.filter((m) => m.kind === 'deleted').length,
+      edited: messages.filter((m) => m.edited).length,
       words,
       emoji: [...allEmoji.values()].reduce((a, b) => a + b, 0),
       links,
       activeMembers: authors.size,
       knownMembers: known.size,
       silentMembers: silent.length,
-      joined: events.filter((e) => e.type === 'joined' || e.type === 'added').reduce((n, e) => n + (e.subjects?.length ?? 1), 0),
-      left: events.filter((e) => e.type === 'left').length,
+      joined: new Set(events.filter((e) => e.type === 'joined' || e.type === 'added').flatMap((e) => e.subjects ?? [e.text])).size,
+      left: new Set(events.filter((e) => e.type === 'left' || e.type === 'removed').flatMap((e) => e.subjects ?? [e.text])).size,
     },
     members: memberList,
     rhythm: {
@@ -391,6 +464,13 @@ export function computeGroupStats(chat: ParsedChat, year: number | null = defaul
       const [a, b] = key.split('\u0000') as [string, string];
       return { a, b, count };
     }),
+    beefs: [...rallies]
+      .map(([key, r]) => {
+        const [a, b] = key.split('\u0000') as [string, string];
+        return { a, b, ...r };
+      })
+      .sort((x, y) => y.rallies - x.rallies || y.longest - x.longest)
+      .slice(0, 6),
     months,
     peakMonth: byCount[0]?.key ?? null,
     quietestMonth: byCount.length > 1 ? byCount.at(-1)!.key : null,

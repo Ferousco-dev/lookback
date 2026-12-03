@@ -9,8 +9,10 @@ import { buildFacts } from '../src/engine/ai/interpret';
 import { computeGroupStats } from '../src/engine/analytics/group';
 import { plannedChapters } from '../src/engine/story/build';
 import { buildLookback, readChat } from '../src/engine/pipeline';
+import { applyNames, isPhone, matchNames } from '../src/engine/parse/names';
 import { ChatError } from '../src/engine/types';
 import type { Deck } from '../src/ui/deck';
+import { writeOg } from './og';
 
 const CHATS = 'chats';
 const DECK_FILE = '.lookback/deck.json';
@@ -18,7 +20,7 @@ const BUILD_DIR = '.lookback/build';
 
 const { values, positionals } = parseArgs({
   allowPositionals: true,
-  options: { year: { type: 'string' }, 'no-ai': { type: 'boolean', default: false }, 'ai-file': { type: 'string' }, facts: { type: 'string' } },
+  options: { year: { type: 'string' }, 'no-ai': { type: 'boolean', default: false }, 'ai-file': { type: 'string' }, facts: { type: 'string' }, queens: { type: 'string' }, members: { type: 'string' }, 'names-from': { type: 'string' }, url: { type: 'string' } },
 });
 
 try {
@@ -67,12 +69,34 @@ const n = (x: number) => x.toLocaleString('en-US');
 
 try {
   console.log(`Reading ${file}`);
-  const chat = readChat(new Uint8Array(readFileSync(file)), basename(file));
+  let chat = readChat(new Uint8Array(readFileSync(file)), basename(file));
+  const namesFile = join(CHATS, 'names.json');
+  const names: Record<string, string> = existsSync(namesFile) ? JSON.parse(readFileSync(namesFile, 'utf8')) : {};
+  if (values['names-from']) {
+    const other = values['names-from'];
+    Object.assign(names, matchNames(chat, readChat(new Uint8Array(readFileSync(other)), basename(other))));
+    writeFileSync(namesFile, JSON.stringify(names, null, 1));
+  }
+  if (Object.keys(names).length) {
+    chat = applyNames(chat, names);
+    const left = new Set(chat.messages.map((m) => m.author).filter(isPhone)).size;
+    console.log(`  Names: ${Object.keys(names).length} phone numbers matched to names, ${left} still numbers`);
+  }
 
   const year = values.year === 'all' ? null : values.year ? Number(values.year) : undefined;
+  const queensFile = values.queens ?? join(CHATS, 'queens.txt');
+  const queens = existsSync(queensFile)
+    ? readFileSync(queensFile, 'utf8').split('\n').map((l) => l.trim()).filter((l) => l.startsWith('[x]')).map((l) => l.slice(3).trim())
+    : [];
+  if (values.members) {
+    const stats = computeGroupStats(chat, year);
+    writeFileSync(values.members, `Put x inside the brackets for every girl, then save.\n\n${stats.members.map((m) => `[ ] ${m.name}`).join('\n')}\n`);
+    console.log(`Member list written to ${values.members}. Mark the girls with [x] and save it as ${join(CHATS, 'queens.txt')}.`);
+    process.exit(0);
+  }
   if (values.facts) {
     const stats = computeGroupStats(chat, year);
-    writeFileSync(values.facts, JSON.stringify({ chapters: plannedChapters(stats), facts: buildFacts(stats, chat) }, null, 1));
+    writeFileSync(values.facts, JSON.stringify({ chapters: plannedChapters(stats, { queens }), facts: buildFacts(stats, chat, new Set(queens)) }, null, 1));
     console.log(`Facts written to ${values.facts}. Write the answer as JSON and run again with --ai-file <answer.json>.`);
     process.exit(0);
   }
@@ -89,6 +113,7 @@ try {
   const result = await buildLookback(chat, {
     year,
     llm,
+    queens,
     onProgress: (p) => console.log(`  ${p.detail}`),
   });
   if (result.aiError) console.log(`  Gemini was unavailable (${result.aiError}), so slides use plain text.`);
@@ -126,8 +151,22 @@ try {
   const slug = slugify(`${deck.groupName ?? basename(file).replace(/\.\w+$/, '')}${deck.year && !deck.groupName?.includes(String(deck.year)) ? `-${deck.year}` : ''}`);
   const outDir = join('websites', slug);
   mkdirSync(outDir, { recursive: true });
-  const html = inline(readFileSync(join(BUILD_DIR, 'index.html'), 'utf8'), BUILD_DIR).replace('<title>Lookback</title>', `<title>${(deck.groupName ?? 'Lookback').replace(/[<>&"]/g, '')} · Lookback</title>`);
+  const title = `${(deck.groupName ?? 'Lookback').replace(/[<>&"]/g, '')} · ${deck.year ?? ''} Lookback`;
+  const hasOg = writeOg(deck, join(outDir, 'og.png'));
+  const base = values.url ? values.url.replace(/\/+$/, '') + '/' : '';
+  const desc = `${n(result.stats.totals.messages)} messages, ${result.stats.totals.activeMembers} people, one group chat. Tap through the year.`;
+  const meta = [
+    `<meta property="og:title" content="${title}" />`,
+    `<meta property="og:description" content="${desc}" />`,
+    `<meta name="description" content="${desc}" />`,
+    `<meta property="og:type" content="website" />`,
+    ...(values.url ? [`<meta property="og:url" content="${base}" />`] : []),
+    ...(hasOg ? [`<meta property="og:image" content="${base}og.png" />`, '<meta property="og:image:width" content="1200" />', '<meta property="og:image:height" content="630" />', '<meta name="twitter:card" content="summary_large_image" />', `<meta name="twitter:image" content="${base}og.png" />`] : []),
+    ...(values.url ? ['<script defer src="/_vercel/insights/script.js"></script>'] : []),
+  ].join('\n    ');
+  const html = inline(readFileSync(join(BUILD_DIR, 'index.html'), 'utf8'), BUILD_DIR).replace('<title>Lookback</title>', `<title>${title}</title>\n    ${meta}`);
   writeFileSync(join(outDir, 'index.html'), html);
+  if (!hasOg) console.log('OG image skipped (needs macOS with Swift).');
   rmSync(BUILD_DIR, { recursive: true, force: true });
 
   console.log(`\n${result.chapters.length} slides · ${n(result.stats.totals.messages)} messages · ${result.stats.totals.activeMembers} people`);

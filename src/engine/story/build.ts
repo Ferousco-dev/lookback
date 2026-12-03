@@ -1,37 +1,53 @@
-import type { Burst, Count, GroupStats } from '../analytics/group';
-import { displayName, type Award, type Interpretation } from '../ai/interpret';
-import type { MediaKind } from '../types';
+import type { Count, GroupStats } from '../analytics/group';
+import { displayName, type Award, type Interpretation, type Tribe } from '../ai/interpret';
 import { CHAPTER_IDS, CODE_ONLY, type Caption, type ChapterId } from './ids';
 import { buildBoards, type Board } from './boards';
 import { hallOfFame, superlatives } from './superlatives';
 
+export interface Person {
+  name: string;
+  count: number;
+}
+
+export interface Pair {
+  a: string;
+  b: string;
+  count: number;
+  longest?: number;
+}
+
+export interface Headline {
+  date: string;
+  count: number;
+  members: number;
+  topic: string | null;
+}
+
 export interface ChapterDataMap {
   cover: { groupName: string | null; year: number | null; from: string; to: string; messages: number; members: number; activeDays: number };
-  'headline-act': { burst: Burst; topic: string | null };
-  'top-yappers': { podium: { name: string; messages: number; share: number }[] };
-  'best-duo': { a: string; b: string; count: number };
-  board: Board;
-  weekdays: { days: number[]; peak: number };
+  'big-number': { messages: number; words: number; media: number; perDay: number; days: number };
+  'headline-act': Headline;
+  'breaking-news': { items: Headline[] };
+  'exam-season': { months: { key: string; count: number; partial: boolean }[]; peak: string | null; quiet: string | null };
+  clock: { hours: number[]; weekdays: number[]; peakHour: number; peakDay: number; nightShare: number };
+  'main-characters': { cards: { name: string; messages: number; share: number; rank: number; peakHour: number | null; award: string | null }[] };
+  queens: { rows: Person[] };
+  couples: { pairs: Pair[] };
+  beef: { pairs: Pair[] };
+  'real-oracle': { name: string; replies: number; messages: number; ratio: number; runners: { name: string; ratio: number }[] };
+  tribes: { tribes: Tribe[] };
+  market: { sellers: { name: string; posts: number; sells: string | null }[] };
+  customers: { rows: Person[] };
+  'ask-and-answer': { askers: Person[]; answerers: Person[] };
+  'the-plug': { rows: Person[]; domains: Person[] };
+  'channel-lord': { rows: (Person & { channels: number })[]; total: number; people: number };
+  ghosts: { silent: number; known: number; joined: number; left: number; vanished: Person | null };
+  deleted: { total: number; edited: number; rows: Person[] };
+  'words-of-year': { words: { text: string; count: number }[] };
   'by-the-numbers': { stats: { label: string; value: string }[] };
-  'night-crew': { peakHour: number; nightShare: number; hours: number[]; crew: Count[] };
-  'course-rep': { name: string; source: 'ai' | 'starters'; reason: string | null; starters: number };
-  'exam-season': { months: { key: string; count: number }[]; spikes: (Burst & { topic: string | null })[] };
-  'words-of-year': { words: { text: string; count: number }[]; source: 'ai' | 'raw' };
-  'the-plug': { leaders: Count[]; domains: Count[] };
-  'voice-notes': { voice: Count[]; stickers: Count[]; typesKnown: boolean; media: Partial<Record<MediaKind, number>> };
-  'ask-and-answer': { askers: Count[]; answerers: Count[] };
-  deleted: { total: number; leaders: Count[] };
   awards: { awards: Award[]; group: { title: string; line: string } | null };
-  'final-flyer': {
-    groupName: string | null;
-    year: number | null;
-    messages: number;
-    peakHour: number | null;
-    groupTitle: string | null;
-    topYappers: string[];
-    topWords: string[];
-    nightCrew: string[];
-  };
+  'final-flyer': { groupName: string | null; year: number | null; messages: number; groupTitle: string | null; topYappers: string[]; topWords: string[] };
+  board: Board;
 }
 
 export type Chapter = {
@@ -40,48 +56,54 @@ export type Chapter = {
 
 export const MIN = {
   members: 2,
-  plugLinks: 3,
-  media: 5,
+  rows: 3,
+  links: 3,
   questions: 3,
   deleted: 3,
   awards: 3,
   months: 2,
-  spike: 20,
-  duo: 10,
+  pair: 10,
+  rallies: 2,
+  sellerPosts: 10,
+  inquiries: 5,
+  oracleMessages: 200,
+  channels: 10,
 } as const;
 
+export interface StoryOptions {
+  queens?: readonly string[];
+}
+
 const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+const n = (x: number) => x.toLocaleString('en-US');
+const plural = (c: number, one: string, many = `${one}s`) => `${n(c)} ${c === 1 ? one : many}`;
+const pct = (x: number) => `${Math.round(x * 100)}%`;
+const person = (c: Count) => ({ name: displayName(c.key), count: c.count });
+const hourLabel = (h: number) => (h === 0 ? '12 AM' : h === 12 ? '12 PM' : h < 12 ? `${h} AM` : `${h - 12} PM`);
+const dayLabel = (date: string) => new Date(`${date}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', timeZone: 'UTC' });
+const monthLabel = (key: string | null) => (key ? new Date(`${key}-01T00:00:00Z`).toLocaleDateString('en-GB', { month: 'long', timeZone: 'UTC' }) : '');
+const titled = (name: string | null, year: number | null, fallback: string) =>
+  !name ? (year ? `${fallback} ${year}` : fallback) : year && !name.includes(String(year)) ? `${name} ${year}` : name;
 
 function receipts(stats: GroupStats): { label: string; value: string }[] {
-  const { totals, media, days, rhythm, leaders } = stats;
+  const { totals, days, rhythm, leaders } = stats;
   const rows: [string, number | string | null | undefined][] = [
     ['Words typed', totals.words],
-    ['Photos', media.image],
-    ['Voice notes', media.audio],
-    ['Stickers', media.sticker],
-    ['Videos', media.video],
-    ['Links', totals.links],
+    ['Media dropped', totals.media],
     ['Emoji', totals.emoji],
+    ['Links', totals.links],
     ['Deleted', totals.deleted],
-    ['Days active', days.active],
+    ['Edited', totals.edited],
     ['Longest streak', days.longestStreak && days.longestStreak.days > 1 ? `${days.longestStreak.days} days` : null],
-    ['Busiest day', rhythm.peakWeekday === null ? null : WEEKDAYS[rhythm.peakWeekday]],
-    ['Longest message', leaders.longest && leaders.longest.words >= 20 ? `${leaders.longest.words} words` : null],
+    ['Loudest day', rhythm.peakWeekday === null ? null : WEEKDAYS[rhythm.peakWeekday]],
+    ['Longest message', leaders.longest && leaders.longest.words >= 20 ? `${n(leaders.longest.words)} words` : null],
+    ['New members', totals.joined],
   ];
   return rows
     .filter(([, v]) => (typeof v === 'number' ? v >= 3 : !!v))
     .map(([label, v]) => ({ label, value: typeof v === 'number' ? n(v) : String(v) }))
     .slice(0, 8);
 }
-
-const n = (x: number) => x.toLocaleString('en-US');
-const plural = (c: number, one: string, many = `${one}s`) => `${n(c)} ${c === 1 ? one : many}`;
-const pct = (x: number) => `${Math.round(x * 100)}%`;
-const named = (c: Count) => ({ ...c, key: displayName(c.key) });
-const titled = (name: string | null, year: number | null, fallback: string) =>
-  !name ? (year ? `${fallback} ${year}` : fallback) : year && !name.includes(String(year)) ? `${name} ${year}` : name;
-const hourLabel = (h: number) => (h === 0 ? '12 AM' : h === 12 ? '12 PM' : h < 12 ? `${h} AM` : `${h - 12} PM`);
-const dayLabel = (date: string) => new Date(`${date}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', timeZone: 'UTC' });
 
 type Writers = { [K in ChapterId]: (d: ChapterDataMap[K]) => Caption };
 
@@ -90,156 +112,164 @@ const FALLBACK: Writers = {
     headline: d.year ? `${d.year}: the group chat that never rested` : 'The group chat that never rested',
     body: `${plural(d.messages, 'message')}, ${plural(d.members, 'person', 'people')}, zero chill.`,
   }),
+  'big-number': (d) => ({ headline: 'Messages sent this year', body: `That is ${plural(d.words, 'word')}. If we wrote this much in exams, everybody would graduate with first class.` }),
   'headline-act': (d) => ({
-    headline: d.topic ?? `${dayLabel(d.burst.date)}: everybody lost it`,
-    body: `${plural(d.burst.count, 'message')} in a few hours. Nobody was reading, everybody was typing.`,
+    headline: d.topic ?? `${dayLabel(d.date)}: everybody lost it`,
+    body: `${plural(d.count, 'message')} from ${plural(d.members, 'person', 'people')} in a few hours. Nobody was reading, everybody was typing.`,
   }),
-  'top-yappers': (d) => ({
-    headline: `${d.podium[0]!.name} carried this group on their head`,
-    body: `${plural(d.podium[0]!.messages, 'message')}, ${pct(d.podium[0]!.share)} of everything. Their data plan is in therapy.`,
-  }),
-  'night-crew': (d) => ({
-    headline: `${hourLabel(d.peakHour)} was the group's hour`,
-    body: d.crew[0]
-      ? `${d.crew[0].key} was still typing after midnight ${plural(d.crew[0].count, 'time')}. Sleep is a scam, apparently.`
-      : `${pct(d.nightShare)} of messages came after midnight. Who are you people?`,
-  }),
-  'course-rep': (d) =>
-    d.source === 'ai'
-      ? { headline: `${d.name}, the course rep`, body: d.reason ?? 'If you missed class, it is not because nobody told you.' }
-      : { headline: `${d.name}, the human alarm clock`, body: `Woke the chat up ${plural(d.starters, 'time')}. Somebody had to.` },
-  'exam-season': (d) => ({
-    headline: d.spikes[0]?.topic ?? 'The chat had seasons',
-    body: 'Calm months, then exam week came and everybody remembered this group exists.',
-  }),
-  'words-of-year': (d) => ({
-    headline: `"${d.words[0]!.text}"`,
-    body: `Said ${plural(d.words[0]!.count, 'time')}. At this point it is the class anthem.`,
-  }),
-  'the-plug': (d) => ({
-    headline: `${d.leaders[0]!.key} is the plug`,
-    body: `${plural(d.leaders[0]!.count, 'link or file', 'links and files')}. Half the class is passing because of this person.`,
-  }),
-  'voice-notes': (d) =>
-    d.typesKnown && d.voice[0]
-      ? { headline: `${d.voice[0].key}, minister of voice notes`, body: `${plural(d.voice[0].count, 'voice note')}. Typing was never an option.` }
-      : { headline: 'Pictures, videos, voice notes', body: `${plural(Object.values(d.media).reduce((a, b) => a + (b ?? 0), 0), 'media drop')}. Reading is hard, sending is easy.` },
+  'breaking-news': () => ({ headline: 'Breaking news, all year', body: 'Five times this group dropped everything and started typing at once.' }),
+  'exam-season': (d) => ({ headline: `${monthLabel(d.peak)} went mad`, body: d.quiet ? `${monthLabel(d.quiet)} went quiet. Everybody packed their phone and went home.` : 'Calm months, then wahala.' }),
+  clock: (d) => ({ headline: `${hourLabel(d.peakHour)} is gist o'clock`, body: `${WEEKDAYS[d.peakDay]}s are the loudest. Only ${pct(d.nightShare)} of messages came after midnight. Some of you sleep, sha.` }),
+  'main-characters': (d) => ({ headline: 'The main characters', body: `${d.cards[0]!.name} sent ${plural(d.cards[0]!.messages, 'message')}. Their data plan is in therapy.` }),
+  queens: (d) => ({ headline: 'Queens of the group', body: `${d.rows[0]!.name} led with ${plural(d.rows[0]!.count, 'message')}. The girls carried this chat.` }),
+  couples: (d) => ({ headline: 'Campus couples (allegedly)', body: `${d.pairs[0]!.a} and ${d.pairs[0]!.b} replied to each other ${plural(d.pairs[0]!.count, 'time')}. Na only friends? Okay.` }),
+  beef: (d) => ({ headline: 'The beef board', body: `${d.pairs[0]!.a} and ${d.pairs[0]!.b} went back and forth ${plural(d.pairs[0]!.count, 'time')}. Somebody bring popcorn.` }),
+  'real-oracle': (d) => ({ headline: `${d.name} is the real oracle`, body: `${pct(d.ratio)} of their messages got a reply. When they talk, the group listens.` }),
+  tribes: () => ({ headline: 'The tribes of this group', body: 'Everybody found their people.' }),
+  market: (d) => ({ headline: 'The group market', body: `${d.sellers[0]!.name} posted prices ${plural(d.sellers[0]!.posts, 'time')}. Jumia, Konga and Temu are shaking.` }),
+  customers: (d) => ({ headline: 'Top customers', body: `${d.rows[0]!.name} answered a price post ${plural(d.rows[0]!.count, 'time')}. "How much?" is not a purchase.` }),
   'ask-and-answer': (d) => ({
-    headline: `${d.askers[0]!.key} asked, ${d.answerers[0]?.key ?? 'nobody'} answered`,
-    body: `${plural(d.askers[0]!.count, 'question')} this year. Google could never.`,
+    headline: `${d.askers[0]!.name} asked, ${d.answerers[0]?.name ?? 'nobody'} answered`,
+    body: `${plural(d.askers[0]!.count, 'question')} this year. The help desk is open 24/7 and nobody is paid.`,
   }),
-  deleted: (d) => ({
-    headline: `${plural(d.total, 'message')} deleted`,
-    body: d.leaders[0] ? `${d.leaders[0].key} deleted the most. We will never know, and it is eating us.` : 'We will never know, and it is eating us.',
+  'channel-lord': (d) => ({ headline: `${d.rows[0]!.name}, the Channel Lord`, body: `${plural(d.rows[0]!.count, 'channel link')} across ${plural(d.rows[0]!.channels, 'channel')}. Abeg, how many channels must we follow?` }),
+  'the-plug': (d) => ({ headline: `${d.rows[0]!.name} is the plug`, body: `${plural(d.rows[0]!.count, 'link')} shared. Half the group is surviving on this person's data.` }),
+  ghosts: (d) => ({
+    headline: `${n(d.silent)} ghosts live here`,
+    body: `${plural(d.joined, 'person', 'people')} joined this year and ${n(d.silent)} of them never typed a word. ${d.left ? `Only ${n(d.left)} found the exit.` : 'Nobody found the exit.'}`,
   }),
-  'best-duo': (d) => ({ headline: `${d.a} and ${d.b}: the group's main characters`, body: `They replied to each other ${plural(d.count, 'time')}. The rest of us were just the audience.` }),
-  board: (d) => ({ headline: d.headline, body: d.body }),
-  weekdays: (d) => {
-    const day = WEEKDAYS[d.peak]!;
-    return { headline: `${day}s hit different`, body: `${n(d.days[d.peak]!)} messages on ${day}s alone. Sunday had ${n(d.days[6]!)}. Some of you are texting in church.` };
-  },
+  deleted: (d) => ({ headline: `${plural(d.total, 'message')} deleted`, body: `${plural(d.edited, 'message')} edited too. We saw the first version. We always see it.` }),
+  'words-of-year': (d) => ({ headline: `"${d.words[0]!.text}"`, body: `Said ${plural(d.words[0]!.count, 'time')}. At this point it is the group anthem.` }),
   'by-the-numbers': () => ({ headline: 'The receipts', body: 'Every number here is real. Nobody can deny it.' }),
   awards: (d) => ({ headline: d.group?.title ?? 'Awards night', body: d.group?.line ?? 'Everybody wins something. No refunds, no complaints.' }),
   'final-flyer': (d) => ({ headline: `That was ${titled(d.groupName, d.year, 'the group')}`, body: 'Screenshot it, post it, tag the group. Same time next year.' }),
+  board: (d) => ({ headline: d.headline, body: d.body }),
 };
 
 export function fallbackCaption<K extends ChapterId>(id: K, data: ChapterDataMap[K]): Caption {
   return (FALLBACK[id] as (d: ChapterDataMap[K]) => Caption)(data);
 }
 
-export function buildStory(stats: GroupStats, ai: Interpretation | null): Chapter[] {
+export function buildStory(stats: GroupStats, ai: Interpretation | null, opts: StoryOptions = {}): Chapter[] {
   const chapters: Chapter[] = [];
   const push = <K extends ChapterId>(id: K, data: ChapterDataMap[K]) => {
-    const aiCaption = ai?.captions[id];
+    const aiCaption = id === 'board' ? undefined : ai?.captions[id];
     chapters.push({ id, data, caption: aiCaption ?? fallbackCaption(id, data), captionSource: aiCaption ? 'ai' : 'fallback' } as Chapter);
   };
   const { totals, leaders, bursts, rhythm } = stats;
-  const boardMap = buildBoards(stats);
-  const board = (...keys: string[]) => {
-    for (const k of keys) {
-      const b = boardMap.get(k);
-      if (b) push('board', b);
-    }
+  const members = stats.members.filter((m) => displayName(m.name).trim());
+  const boards = buildBoards(stats, ['bench', 'tags', 'double', 'angry', 'night', 'morning', 'essays', 'killers', 'oneword']);
+  const board = (key: string) => {
+    const b = boards.get(key);
+    if (b) push('board', b);
   };
-  const topic = (i: number) => ai?.burstTopics[i] ?? null;
+  const ranked = (pick: (m: (typeof members)[number]) => number, min = 1) =>
+    members
+      .map((m) => ({ name: displayName(m.name), count: pick(m) }))
+      .filter((r) => r.count >= min)
+      .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name))
+      .slice(0, 5);
+  const headline = (i: number): Headline => ({ date: bursts[i]!.date, count: bursts[i]!.count, members: bursts[i]!.members, topic: ai?.burstTopics[i] ?? null });
+  const rep = ai?.courseRep ? [{ member: ai.courseRep.member, title: 'Honorary Course Rep', reason: ai.courseRep.reason }] : [];
+  const hall = hallOfFame([...rep, ...(ai?.awards ?? [])], superlatives(stats));
 
-  push('cover', {
-    groupName: stats.groupName,
-    year: stats.scope.year,
-    from: stats.scope.from,
-    to: stats.scope.to,
-    messages: totals.messages,
-    members: totals.activeMembers,
-    activeDays: stats.days.active,
-  });
+  push('cover', { groupName: stats.groupName, year: stats.scope.year, from: stats.scope.from, to: stats.scope.to, messages: totals.messages, members: totals.activeMembers, activeDays: stats.days.active });
+  push('big-number', { messages: totals.messages, words: totals.words, media: totals.media, perDay: Math.round(totals.messages / Math.max(1, stats.days.active)), days: stats.days.active });
 
-  if (bursts[0]) push('headline-act', { burst: bursts[0], topic: topic(0) });
+  if (bursts[0]) push('headline-act', headline(0));
+  if (bursts.length >= 3) push('breaking-news', { items: bursts.map((_, i) => headline(i)) });
+  if (stats.months.length >= MIN.months) push('exam-season', { months: stats.months, peak: stats.peakMonth, quiet: stats.quietestMonth });
+  if (rhythm.peakHour !== null && rhythm.peakWeekday !== null) {
+    push('clock', { hours: rhythm.hours, weekdays: rhythm.weekdays, peakHour: rhythm.peakHour, peakDay: rhythm.peakWeekday, nightShare: rhythm.nightShare });
+  }
 
   if (totals.activeMembers >= MIN.members) {
-    push('top-yappers', {
-      podium: stats.members.slice(0, 5).map((m) => ({ name: displayName(m.name), messages: m.messages, share: m.messages / (totals.messages || 1) })),
+    push('main-characters', {
+      cards: members.slice(0, 5).map((m, i) => ({
+        name: displayName(m.name),
+        messages: m.messages,
+        share: m.messages / (totals.messages || 1),
+        rank: i + 1,
+        peakHour: m.peakHour,
+        award: hall.find((a) => a.member === displayName(m.name))?.title ?? null,
+      })),
     });
   }
   board('bench');
-  if (stats.duo && stats.duo.count >= MIN.duo) push('best-duo', { a: displayName(stats.duo.a), b: displayName(stats.duo.b), count: stats.duo.count });
-  board('couples');
 
-  if (rhythm.peakHour !== null) {
-    push('night-crew', { peakHour: rhythm.peakHour, nightShare: rhythm.nightShare, hours: rhythm.hours, crew: leaders.night.filter((c) => c.count > 0).map(named) });
+  const queens = new Set(opts.queens ?? []);
+  const queenRows = members.filter((m) => queens.has(m.name)).slice(0, 5).map((m) => ({ name: displayName(m.name), count: m.messages }));
+  if (queenRows.length >= MIN.rows) push('queens', { rows: queenRows });
+
+  const pairs = stats.duos.filter((d) => d.count >= MIN.pair).slice(0, 5).map((d) => ({ a: displayName(d.a), b: displayName(d.b), count: d.count }));
+  if (pairs.length >= 1) push('couples', { pairs });
+  const beefs = stats.beefs.filter((b) => b.rallies >= MIN.rallies).slice(0, 5).map((b) => ({ a: displayName(b.a), b: displayName(b.b), count: b.rallies, longest: b.longest }));
+  if (beefs.length >= 1) push('beef', { pairs: beefs });
+
+  const oracles = members
+    .filter((m) => m.messages >= MIN.oracleMessages)
+    .map((m) => ({ m, ratio: m.pulled / m.messages }))
+    .sort((a, b) => b.ratio - a.ratio);
+  if (oracles.length >= MIN.rows) {
+    const top = oracles[0]!;
+    push('real-oracle', {
+      name: displayName(top.m.name),
+      replies: top.m.pulled,
+      messages: top.m.messages,
+      ratio: top.ratio,
+      runners: oracles.slice(1, 4).map((o) => ({ name: displayName(o.m.name), ratio: o.ratio })),
+    });
   }
-  board('morning', 'alarm');
 
-  const rep = ai?.courseRep;
-  const starter = leaders.starters[0];
-  if (rep) push('course-rep', { name: rep.member, source: 'ai', reason: rep.reason, starters: 0 });
-  else if (starter) push('course-rep', { name: displayName(starter.key), source: 'starters', reason: null, starters: starter.count });
-  board('lecture');
+  if ((ai?.tribes.length ?? 0) >= 2) push('tribes', { tribes: ai!.tribes });
+  board('tags');
+  board('double');
 
-  if (stats.months.length >= MIN.months) {
-    const loudest = bursts[0]?.count ?? 0;
-    const spikes = bursts.map((b, i) => ({ ...b, topic: topic(i) })).filter((b) => b.count >= Math.max(MIN.spike, loudest * 0.25));
-    push('exam-season', { months: stats.months, spikes });
+  const sells = new Map((ai?.market ?? []).map((x) => [x.member, x.sells]));
+  const sellers = ranked((m) => m.prices, MIN.sellerPosts).map((r) => ({ name: r.name, posts: r.count, sells: sells.get(r.name) ?? null }));
+  if (sellers.length >= 1) push('market', { sellers });
+  const customers = ranked((m) => m.inquiries, MIN.inquiries);
+  if (customers.length >= MIN.rows) push('customers', { rows: customers });
+
+  if ((leaders.questions[0]?.count ?? 0) >= MIN.questions) push('ask-and-answer', { askers: leaders.questions.map(person), answerers: leaders.answers.map(person) });
+  if ((leaders.links[0]?.count ?? 0) >= MIN.links) push('the-plug', { rows: leaders.links.map(person), domains: stats.domains.map((d) => ({ name: d.key, count: d.count })) });
+  const lords = [...members].filter((m) => m.channels > 0).sort((a, b) => b.channels - a.channels);
+  if ((lords[0]?.channels ?? 0) >= MIN.channels) {
+    push('channel-lord', {
+      rows: lords.slice(0, 4).map((m) => ({ name: displayName(m.name), count: m.channels, channels: m.channelSet.size })),
+      total: members.reduce((a, m) => a + m.channels, 0),
+      people: lords.length,
+    });
   }
-  if (rhythm.peakWeekday !== null && totals.messages >= 50) push('weekdays', { days: rhythm.weekdays, peak: rhythm.peakWeekday });
-  board('weekend');
-  push('by-the-numbers', { stats: receipts(stats) });
+  board('angry');
+  board('night');
+  board('morning');
+
+  const gone = [...members].sort((a, b) => b.longestAbsence - a.longestAbsence)[0];
+  push('ghosts', { silent: totals.silentMembers, known: totals.knownMembers, joined: totals.joined, left: totals.left, vanished: gone && gone.longestAbsence >= 14 ? { name: displayName(gone.name), count: gone.longestAbsence } : null });
+  if (totals.deleted >= MIN.deleted) push('deleted', { total: totals.deleted, edited: totals.edited, rows: leaders.deleted.map(person) });
+  board('essays');
+  board('killers');
+  board('oneword');
 
   const aiWords = ai?.wordsOfTheYear ?? [];
-  if (aiWords.length) push('words-of-year', { words: [...aiWords].sort((a, b) => b.count - a.count), source: 'ai' });
-  board('oneword', 'essays', 'novel');
-
-  if ((leaders.links[0]?.count ?? 0) >= MIN.plugLinks) push('the-plug', { leaders: leaders.links.map(named), domains: stats.domains });
-
-  if (totals.media >= MIN.media) {
-    push('voice-notes', { voice: leaders.voiceNotes.map(named), stickers: leaders.stickers.map(named), typesKnown: stats.mediaTypesKnown, media: stats.media });
-  }
-  board('voice', 'stickers', 'photos', 'polls');
-
-  if ((leaders.questions[0]?.count ?? 0) >= MIN.questions) push('ask-and-answer', { askers: leaders.questions.map(named), answerers: leaders.answers.map(named) });
-  board('resurrect', 'killers', 'double', 'punct');
-
-  if (totals.deleted >= MIN.deleted) push('deleted', { total: totals.deleted, leaders: leaders.deleted.map(named) });
-  board('edits', 'ghosts', 'attendance');
-
-
-  const hall = hallOfFame(ai?.awards ?? [], superlatives(stats));
+  if (aiWords.length) push('words-of-year', { words: [...aiWords].sort((a, b) => b.count - a.count) });
+  push('by-the-numbers', { stats: receipts(stats) });
   if (hall.length >= MIN.awards) push('awards', { awards: hall, group: ai?.groupPersonality ?? null });
 
   push('final-flyer', {
     groupName: stats.groupName,
     year: stats.scope.year,
     messages: totals.messages,
-    peakHour: rhythm.peakHour,
     groupTitle: ai?.groupPersonality?.title ?? null,
-    topYappers: stats.members.slice(0, 5).map((m) => displayName(m.name)),
+    topYappers: members.slice(0, 5).map((m) => displayName(m.name)),
     topWords: aiWords.slice(0, 5).map((w) => w.text),
-    nightCrew: leaders.night.filter((c) => c.count > 0).slice(0, 5).map((c) => displayName(c.key)),
   });
 
   return chapters;
 }
 
-export function plannedChapters(stats: GroupStats): ChapterId[] {
-  const fromData = new Set<ChapterId>(buildStory(stats, null).map((c) => c.id));
-  return CHAPTER_IDS.filter((id) => !CODE_ONLY.has(id) && (fromData.has(id) || id === 'words-of-year'));
+export function plannedChapters(stats: GroupStats, opts: StoryOptions = {}): ChapterId[] {
+  const fromData = new Set<ChapterId>(buildStory(stats, null, opts).map((c) => c.id));
+  return CHAPTER_IDS.filter((id) => !CODE_ONLY.has(id) && (fromData.has(id) || id === 'words-of-year' || id === 'tribes'));
 }

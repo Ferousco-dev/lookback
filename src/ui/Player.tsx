@@ -1,29 +1,63 @@
 import { AnimatePresence, motion, MotionConfig } from 'motion/react';
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent } from 'react';
-import { PauseIcon } from '@solar-icons/react/linear/pause';
-import { PlayIcon } from '@solar-icons/react/linear/play';
 import { RestartIcon } from '@solar-icons/react/linear/restart';
-import { ShareIcon } from '@solar-icons/react/linear/share';
 import { VolumeCrossIcon } from '@solar-icons/react/linear/volume-cross';
 import { VolumeLoudIcon } from '@solar-icons/react/linear/volume-loud';
-import { createMusic } from '../app/music';
-import { createSoundPlayer } from '../app/sound';
 import type { Deck } from './deck';
 import { shareSlide } from './share';
 import { SCROLLABLE, SlideBody } from './slides';
 
-const SLIDE_MS = 7000;
+const SONGS = import.meta.glob('./assets/song.{mp3,m4a,ogg,wav}', { eager: true, import: 'default' }) as Record<string, string>;
+const SONG = Object.values(SONGS)[0] ?? null;
+const SONG_TITLE = import.meta.env.VITE_SONG_TITLE as string | undefined;
+
+const REPO = 'https://github.com/Ferousco-dev/lookback';
+const SLIDE_MS = 7500;
+
+function GitHubMark() {
+  return (
+    <svg width={21} height={21} viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+      <path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z" />
+    </svg>
+  );
+}
 const HOLD_MS = 220;
 const SWIPE_PX = 40;
 const SCROLL_PX = 8;
+const VOLUME = 0.28;
+const FADE_MS = 2500;
+
+function fadeIn(a: HTMLAudioElement) {
+  a.volume = 0;
+  const start = performance.now();
+  const step = (t: number) => {
+    const p = Math.min(1, (t - start) / FADE_MS);
+    a.volume = VOLUME * p * p;
+    if (p < 1 && !a.paused) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
+
+function useSong() {
+  const audio = useMemo(() => {
+    if (!SONG) return null;
+    const a = new Audio(SONG);
+    a.loop = true;
+    a.preload = 'auto';
+    a.volume = 0;
+    return a;
+  }, []);
+  useEffect(() => () => audio?.pause(), [audio]);
+  return audio;
+}
 
 export function Player({ deck }: { deck: Deck }) {
-  const sound = useMemo(() => createSoundPlayer({ samples: {} }), []);
-  const music = useMemo(() => createMusic(), []);
+  const song = useSong();
   const [index, setIndex] = useState(0);
   const [direction, setDirection] = useState(1);
   const [paused, setPaused] = useState(false);
-  const [soundOn, setSoundOn] = useState(() => sound.isEnabled());
+  const [soundOn, setSoundOn] = useState(!!song);
+  const [playing, setPlaying] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const story = useRef<HTMLDivElement>(null);
   const press = useRef<{ x: number; y: number; held: boolean; inScroll: boolean; timer: number } | null>(null);
@@ -49,8 +83,8 @@ export function Player({ deck }: { deck: Deck }) {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'ArrowRight') go(index + 1);
-      else if (e.key === 'ArrowLeft') go(index - 1);
+      if (e.key === 'ArrowRight' || e.key === 'ArrowDown') go(index + 1);
+      else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') go(index - 1);
       else if (e.key === ' ') {
         e.preventDefault();
         setPaused((p) => !p);
@@ -60,9 +94,33 @@ export function Player({ deck }: { deck: Deck }) {
     return () => removeEventListener('keydown', onKey);
   }, [index, go]);
 
+  useEffect(() => {
+    if (!song || !soundOn) return;
+    const start = () => {
+      song.play().then(() => { fadeIn(song); setPlaying(true); }).catch(() => {});
+    };
+    addEventListener('pointerdown', start, { once: true });
+    addEventListener('keydown', start, { once: true });
+    return () => {
+      removeEventListener('pointerdown', start);
+      removeEventListener('keydown', start);
+    };
+  }, [song, soundOn]);
+
+  const toggleSound = () => {
+    if (!song) return;
+    if (soundOn) {
+      song.pause();
+      setPlaying(false);
+    } else {
+      song.play().then(() => { fadeIn(song); setPlaying(true); }).catch(() => {});
+    }
+    setSoundOn(!soundOn);
+  };
+
   const onPointerDown = (e: PointerEvent<HTMLDivElement>) => {
     const target = e.target as HTMLElement;
-    if (target.closest('button')) return;
+    if (target.closest('button, a')) return;
     const inScroll = !!target.closest('[data-scroll]');
     const timer = window.setTimeout(() => {
       if (!press.current) return;
@@ -81,6 +139,7 @@ export function Player({ deck }: { deck: Deck }) {
     const dy = e.clientY - p.y;
     if (p.held) return p.inScroll ? undefined : setPaused(false);
     if (Math.abs(dx) > SWIPE_PX && Math.abs(dx) > Math.abs(dy)) return go(index + (dx < 0 ? 1 : -1));
+    if (!p.inScroll && dy < -SWIPE_PX * 1.5 && Math.abs(dy) > Math.abs(dx)) return go(index + 1);
     if (p.inScroll && Math.abs(dy) > SCROLL_PX) return;
     const rect = e.currentTarget.getBoundingClientRect();
     go(e.clientX - rect.left < rect.width * 0.3 ? index - 1 : index + 1);
@@ -91,26 +150,6 @@ export function Player({ deck }: { deck: Deck }) {
     press.current = null;
   };
 
-  const toggleSound = () => {
-    sound.setEnabled(!soundOn);
-    setSoundOn(!soundOn);
-    if (soundOn) music.stop();
-    else music.start();
-  };
-
-  useEffect(() => {
-    if (!soundOn) return;
-    const kick = () => music.start();
-    addEventListener('pointerdown', kick, { once: true });
-    addEventListener('keydown', kick, { once: true });
-    return () => {
-      removeEventListener('pointerdown', kick);
-      removeEventListener('keydown', kick);
-    };
-  }, [soundOn, music]);
-
-  useEffect(() => () => music.stop(), [music]);
-
   const share = async () => {
     setPaused(true);
     setToast('Making your image…');
@@ -119,7 +158,6 @@ export function Player({ deck }: { deck: Deck }) {
     window.setTimeout(() => setToast(null), 2600);
   };
 
-  const onTick = useCallback(() => {}, []);
   const progressStyle = { '--dur': `${SLIDE_MS}ms`, '--state': paused ? 'paused' : 'running' } as CSSProperties;
 
   return (
@@ -139,54 +177,68 @@ export function Player({ deck }: { deck: Deck }) {
             <motion.section
               key={index}
               className="slide"
-              initial={{ opacity: 0, x: direction * 48 }}
-              animate={{ opacity: 1, x: 0 }}
-              exit={{ opacity: 0, x: direction * -48 }}
-              transition={{ type: 'spring', stiffness: 340, damping: 34 }}
+              initial={{ opacity: 0, scale: 1.06, filter: 'blur(14px)', y: direction * 60 }}
+              animate={{ opacity: 1, scale: 1, filter: 'blur(0px)', y: 0 }}
+              exit={{ opacity: 0, scale: 0.94, filter: 'blur(10px)', y: direction * -60 }}
+              transition={{ duration: 0.55, ease: [0.16, 1, 0.3, 1] }}
               aria-live="polite"
             >
-              <SlideBody chapter={chapter} groupName={deck.groupName} onTick={onTick} />
+              <SlideBody chapter={chapter} groupName={deck.groupName} />
             </motion.section>
           </AnimatePresence>
 
           <div className="progress" style={progressStyle} aria-hidden="true">
             {deck.chapters.map((_, i) => (
-              <span key={i} className={i < index ? 'done' : i === index ? (lingers ? 'now held' : 'now') : undefined}>
+              <span key={i} className={i < index ? 'done' : i === index ? (lingers || paused ? 'now held' : 'now') : undefined}>
                 <i key={i === index ? `now-${index}` : i} />
               </span>
             ))}
           </div>
 
-          <span className="controls">
-            <button className="icon-btn" type="button" onClick={share} aria-label="Share this slide">
-              <ShareIcon size={20} />
-            </button>
-            <button className="icon-btn" type="button" onClick={toggleSound} aria-label={soundOn ? 'Turn sound off' : 'Turn sound on'}>
-              {soundOn ? <VolumeLoudIcon size={20} /> : <VolumeCrossIcon size={20} />}
-            </button>
-            {!lingers && (
-              <button className="icon-btn" type="button" onClick={() => setPaused((p) => !p)} aria-label={paused ? 'Play' : 'Pause'}>
-                {paused ? <PlayIcon size={20} /> : <PauseIcon size={20} />}
+          <div className="topbar">
+            <span className="nowplaying">
+              {playing && (
+                <span className="eq on" aria-hidden="true">
+                  <i />
+                  <i />
+                  <i />
+                </span>
+              )}
+              <b>{(playing && SONG_TITLE) || deck.groupName || 'Lookback'}</b>
+            </span>
+            <span className="topbar-end">
+              <a className="round" href={REPO} target="_blank" rel="noreferrer" aria-label="Star Lookback on GitHub">
+                <GitHubMark />
+              </a>
+              <button className="round" type="button" onClick={toggleSound} disabled={!song} aria-label={soundOn ? 'Turn sound off' : 'Turn sound on'}>
+                {soundOn && song ? <VolumeLoudIcon size={22} /> : <VolumeCrossIcon size={22} />}
+              </button>
+            </span>
+          </div>
+
+          <div className="bottombar">
+            {index === last ? (
+              <div className="end-actions">
+                <button className="pill" type="button" onClick={share}>
+                  Share this story
+                </button>
+                <button className="pill dark" type="button" onClick={() => go(0)}>
+                  <RestartIcon size={18} /> Again
+                </button>
+              </div>
+            ) : (
+              <button className="pill" type="button" onClick={share}>
+                Share this story
               </button>
             )}
-          </span>
+          </div>
 
-          {index === last && (
-            <div className="end-actions">
-              <button className="again primary" type="button" onClick={share}>
-                <ShareIcon size={18} /> Share
-              </button>
-              <button className="again" type="button" onClick={() => go(0)}>
-                <RestartIcon size={18} /> Watch again
-              </button>
-            </div>
-          )}
           {toast && (
             <p className="toast" role="status">
               {toast}
             </p>
           )}
-          {index === 0 && <p className="hint">Tap to continue</p>}
+          {index === 0 && <p className="hint">Tap or swipe · hold to pause</p>}
         </div>
       </main>
     </MotionConfig>

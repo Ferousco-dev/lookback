@@ -1,61 +1,80 @@
 import { motion } from 'motion/react';
-import type { CSSProperties, ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import ellipses from './assets/ellipses.svg';
-import type { Chapter, ChapterDataMap } from '../engine/story/build';
+import type { Chapter, ChapterDataMap, Person } from '../engine/story/build';
+import type { Board } from '../engine/story/boards';
 import type { ChapterId } from '../engine/story/ids';
-import { vy, At, Avatar, Big, bg, Canvas, Caption, COLORS, fit, Mark, n, spring, useCountUp, type Accent, type Tone } from './kit';
+import { vy, At, Avatar, Big, bg, bouncy, Canvas, Caption, COLORS, fit, Header, LOGO, Mark, n, spring, useCountUp, type Accent, type Tone } from './kit';
 
 export interface SlideProps<K extends ChapterId> {
   data: ChapterDataMap[K];
   caption: Chapter['caption'];
   groupName: string | null;
-  onTick: () => void;
 }
 
-const MONTHS = ['J', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D'];
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const hourLabel = (h: number) => (h === 0 ? '12AM' : h === 12 ? '12PM' : h < 12 ? `${h}AM` : `${h - 12}PM`);
-const dayLabel = (date: string) => new Date(`${date}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+const dayParts = (date: string) => {
+  const d = new Date(`${date}T00:00:00Z`);
+  return { day: d.getUTCDate(), month: MONTHS[d.getUTCMonth()]!.toUpperCase() };
+};
+const shortDate = (date: string) => {
+  const p = dayParts(date);
+  return `${p.day} ${p.month}`;
+};
 const pct = (x: number) => `${Math.round(x * 100)}%`;
 
-function Header({ y, text, tone, delay = 0.05 }: { y: number; text: string; tone: Tone; delay?: number }) {
-  const fill = tone === 'coal' ? COLORS.cream : COLORS.coal;
-  const ink = tone === 'coal' ? COLORS.coal : COLORS.cream;
+function Rows({ rows, y, tone, gap = 150, size = 120, delay = 0.25 }: { rows: { name: string; line: string; count?: string }[]; y: number; tone: Tone; gap?: number; size?: number; delay?: number }) {
   return (
-    <At y={y} center kind="wipe" delay={delay}>
-      <Mark size={52} fill={fill} ink={ink} pad={20}>
-        {text}
-      </Mark>
-    </At>
+    <>
+      {rows.map((r, i) => (
+        <At key={r.name + i} x={70} y={y + i * gap} w={940} kind="left" delay={delay + i * 0.08}>
+          <div className="row">
+            <span className="rank">{i + 1}</span>
+            <Avatar name={r.name} size={size} border={tone === 'coal' ? COLORS.cream : COLORS.coal} />
+            <div className="row-name">
+              <b>{r.name}</b>
+              <span>{r.line}</span>
+            </div>
+            {r.count && <span className="row-count">{r.count}</span>}
+          </div>
+        </At>
+      ))}
+    </>
   );
 }
 
-function Cover({ data, caption, groupName, onTick }: SlideProps<'cover'>) {
-  const messages = useCountUp(data.messages, true, onTick);
+function Cover({ data, caption }: SlideProps<'cover'>) {
+  const messages = useCountUp(data.messages);
   const year = String(data.year ?? new Date().getFullYear());
   const name = data.groupName ?? 'The Group Chat';
   return (
-    <Canvas tone="coal" image={bg(11)} groupName={groupName}>
-      {[0, 1, 2].map((row) => (
-        <At key={row} x={230} y={row * 250} kind="wipe" delay={0.08 * row}>
-          <div className="stripes" style={{ backgroundPosition: row % 2 ? '46px 0' : '0 0' }} />
-        </At>
-      ))}
-      <At x={10} y={0} kind="left" delay={0.25}>
+    <Canvas tone="coal" image={bg(1)}>
+      <At x={0} y={0} kind="fade" style={{ width: 215, height: 1060, background: COLORS.coal }}>
+        <span />
+      </At>
+      <At x={18} y={220} kind="left" delay={0.25}>
         <div className="vyear">
-          <Big size={250} color={COLORS.lavender} stroke={COLORS.coal}>
+          <Big size={232} color={COLORS.lavender} stroke={COLORS.coal}>
             {year}
           </Big>
         </div>
       </At>
-      <At x={76} y={830} kind="up" delay={0.35}>
-        <span className="eyebrow">THE GROUP CHAT, REWOUND</span>
+      <At x={70} y={1090} kind="pop" delay={0.4} bounce>
+        <img src={LOGO} alt="NACOS" style={{ width: 150, height: 150, borderRadius: '50%', background: '#fff', display: 'block' }} />
       </At>
-      <At x={76} y={890} w={928} kind="up" delay={0.45}>
-        <div className="display" style={{ fontSize: fit(name, 930, 190, 80), lineHeight: 1, whiteSpace: 'nowrap' }}>
+      <At x={250} y={1108} kind="up" delay={0.45}>
+        <span className="eyebrow">The group chat,</span>
+        <br />
+        <span className="eyebrow">rewound</span>
+      </At>
+      <At x={70} y={1280} w={940} kind="up" delay={0.55}>
+        <div className="display" style={{ fontSize: fit(name, 940, 130, 64, 0.82), lineHeight: 1.05 }}>
           {name}
         </div>
       </At>
-      <At x={76} y={1170} w={928} kind="up" delay={0.6}>
+      <At x={70} y={1440} w={940} kind="up" delay={0.7}>
         <div className="stat-row">
           <div>
             <b style={{ color: COLORS.lavender }}>{n(messages)}</b>
@@ -63,216 +82,665 @@ function Cover({ data, caption, groupName, onTick }: SlideProps<'cover'>) {
           </div>
           <div>
             <b>{n(data.members)}</b>
-            <span>People</span>
-          </div>
-          <div>
-            <b>{n(data.activeDays)}</b>
-            <span>Days</span>
+            <span>People talked</span>
           </div>
         </div>
       </At>
-      <Caption y={1420} headline={caption.headline} body={caption.body} />
+      <At x={70} y={1600} w={940} kind="fade" delay={1}>
+        <p className="cap-b plain" style={{ marginTop: 0, opacity: 0.85 }}>
+          {caption.headline}
+        </p>
+      </At>
     </Canvas>
   );
 }
 
-function HeadlineAct({ data, caption, groupName, onTick }: SlideProps<'headline-act'>) {
-  const count = useCountUp(data.burst.count, true, onTick);
-  const hours = Math.max(1, Math.round((data.burst.end - data.burst.start) / 3_600_000));
+function BigNumber({ data, caption }: SlideProps<'big-number'>) {
+  const v = useCountUp(data.messages, true, 400);
+  const text = n(data.messages);
   return (
-    <Canvas tone="coal" image={bg(14)} groupName={groupName}>
-      <At y={500} center kind="up" delay={0.1}>
-        <span className="display" style={{ fontSize: 62 }}>
-          Our Loudest Day
+    <Canvas tone="coal">
+      <At y={560} center kind="up" delay={0.1}>
+        <span className="display" style={{ fontSize: 66 }}>
+          {caption.headline}
         </span>
       </At>
-      <At y={590} center kind="pop" delay={0.2}>
-        <Big size={fit(n(data.burst.count), 1040, 300, 160)} color={COLORS.lavender} stroke={COLORS.cream}>
+      <At y={690} center kind="pop" delay={0.3} bounce>
+        <Big size={fit(text, 1040, 330, 150, 0.78)} color={COLORS.lavender} stroke={COLORS.cream}>
+          {n(v)}
+        </Big>
+      </At>
+      <At x={110} y={1100} w={860} kind="up" delay={0.9} style={{ textAlign: 'center' }}>
+        <p className="cap-b plain" style={{ fontSize: 40 }}>
+          {caption.body}
+        </p>
+        <p className="note" style={{ marginTop: 40 }}>
+          About {n(data.perDay)} a day, every day, for {n(data.days)} days
+        </p>
+      </At>
+    </Canvas>
+  );
+}
+
+function HeadlineAct({ data, caption }: SlideProps<'headline-act'>) {
+  const count = useCountUp(data.count, true, 500);
+  const d = dayParts(data.date);
+  return (
+    <Canvas tone="cream" image={bg(13)}>
+      <Header y={330} text="The day the group broke" tone="cream" />
+      <At y={470} center kind="drop" delay={0.25} bounce>
+        <Big size={560} color={COLORS.yellow} stroke={COLORS.coal}>
+          {d.day}
+        </Big>
+      </At>
+      <At y={960} center kind="wipe" delay={0.55}>
+        <Mark size={96} fill={COLORS.coal} ink={COLORS.cream} pad={24}>
+          {d.month}
+        </Mark>
+      </At>
+      <At y={1130} center kind="up" delay={0.7}>
+        <span className="num" style={{ fontSize: 90 }}>
           {n(count)}
-        </Big>
-      </At>
-      <At y={1000} center kind="up" delay={0.4}>
-        <span className="body-l">
-          messages on <b>{dayLabel(data.burst.date)}</b>, in about <b>{hours}</b> {hours === 1 ? 'hour' : 'hours'}
         </span>
+        <span className="label">messages in a few hours · {n(data.members)} people typing</span>
       </At>
-      {data.topic && (
-        <At y={1100} center kind="wipe" delay={0.55}>
-          <Mark size={fit(data.topic, 960, 52, 34)} fill={COLORS.cream} ink={COLORS.coal}>
-            {data.topic}
-          </Mark>
-        </At>
-      )}
-      <Caption y={1330} headline={caption.headline} body={caption.body} center />
+      <Caption headline={caption.headline} body={caption.body} center delay={0.9} />
     </Canvas>
   );
 }
 
-function RankRows({ rows, tone, mark }: { rows: { name: string; line: string }[]; tone: Tone; mark: Accent | 'ink' }) {
-  const ink = tone === 'coal' ? COLORS.cream : COLORS.coal;
+function BreakingNews({ data, caption }: SlideProps<'breaking-news'>) {
   return (
-    <>
-      {rows.map((r, i) => {
-        const y = 390 + i * 196;
-        return (
-          <div key={r.name}>
-            <At x={84} y={y + 50} kind="fade" delay={0.15 + i * 0.09}>
-              <span className="display" style={{ fontSize: 65, color: ink }}>
-                {i + 1}
-              </span>
-            </At>
-            <At x={175} y={y} kind="pop" delay={0.15 + i * 0.09}>
-              <Avatar name={r.name} size={180} border={ink} />
-            </At>
-            <At x={390} y={y + 30} kind="wipe" delay={0.25 + i * 0.09}>
-              <Mark size={fit(r.name, 600, 44, 32)} fill={mark === 'ink' ? ink : COLORS[mark]} ink={tone === 'coal' ? COLORS.coal : COLORS.cream}>
-                {r.name}
-              </Mark>
-            </At>
-            <At x={400} y={y + 108} kind="up" delay={0.3 + i * 0.09}>
-              <span className="body-s" style={{ color: ink }}>
-                {r.line}
-              </span>
-            </At>
-          </div>
-        );
-      })}
-    </>
-  );
-}
-
-function TopYappers({ data, caption, groupName }: SlideProps<'top-yappers'>) {
-  return (
-    <Canvas tone="coal" image={bg(17)} groupName={groupName}>
-      <Header y={260} text="Top Yappers" tone="coal" />
-      <RankRows tone="coal" mark="ink" rows={data.podium.map((p) => ({ name: p.name, line: `${n(p.messages)} messages · ${pct(p.share)}` }))} />
-      <Caption y={1400} headline={caption.headline} body={caption.body} />
-    </Canvas>
-  );
-}
-
-function NightCrew({ data, caption, groupName }: SlideProps<'night-crew'>) {
-  const peak = Math.max(1, ...data.hours);
-  const label = hourLabel(data.peakHour);
-  return (
-    <Canvas tone="cream" groupName={groupName}>
-      <At y={250} center kind="up" delay={0.05}>
-        <span className="display" style={{ fontSize: 62 }}>
-          Our Peak Hour
-        </span>
+    <Canvas tone="coal" fill={COLORS.red}>
+      <At x={0} y={300} kind="fade" style={{ left: -120, right: -120 }}>
+        <div className="tape" style={{ position: 'relative', left: 0, right: 0, transform: 'rotate(-4deg)', background: COLORS.coal, color: COLORS.cream }}>
+          <span>BREAKING NEWS · BREAKING NEWS · BREAKING NEWS · BREAKING NEWS · BREAKING NEWS · BREAKING NEWS · </span>
+        </div>
       </At>
-      <At y={300} center kind="pop" delay={0.15}>
-        <Big size={fit(label, 1000, 420, 220)} color={COLORS.yellow} stroke={COLORS.coal}>
-          {label}
-        </Big>
-      </At>
-      <At x={90} y={840} w={900} kind="fade" delay={0.3}>
-        <div className="hours" role="img" aria-label={`Messages by hour, busiest at ${label}`}>
-          {data.hours.map((h, i) => (
-            <motion.i
-              key={i}
-              style={{ height: `${Math.max(2, (h / peak) * 100)}%`, background: i === data.peakHour ? COLORS.yellow : i < 5 ? COLORS.lavender : COLORS.coal } as CSSProperties}
-              initial={{ scaleY: 0 }}
-              animate={{ scaleY: 1 }}
-              transition={{ ...spring, delay: 0.35 + i * 0.02 }}
-            />
+      <At x={70} y={470} w={940} kind="up" delay={0.15}>
+        <div className="display" style={{ fontSize: 76, lineHeight: 1.1, color: COLORS.cream, marginBottom: 40 }}>
+          {caption.headline}
+        </div>
+        <div style={{ color: COLORS.cream }}>
+          {data.items.map((it, i) => (
+            <motion.div key={it.date} className="ticker-item" initial={{ opacity: 0, x: 120 }} animate={{ opacity: 1, x: 0 }} transition={{ ...spring, delay: 0.35 + i * 0.12 }}>
+              <span className="date">{shortDate(it.date)}</span>
+              <div>
+                <b>{it.topic ?? `${n(it.members)} people typing at once`}</b>
+                <span>{n(it.count)} messages in a few hours</span>
+              </div>
+            </motion.div>
           ))}
         </div>
-        <div className="axis">
-          <span>12AM</span>
-          <span>6AM</span>
-          <span>12PM</span>
-          <span>6PM</span>
-          <span>11PM</span>
-        </div>
       </At>
-      <At y={1300} center kind="up" delay={0.5}>
-        <span className="body-l">
-          <b>{pct(data.nightShare)}</b> of messages came after midnight
-        </span>
+      <At x={70} y={1500} w={940} kind="up" delay={1}>
+        <p className="cap-b plain" style={{ color: COLORS.cream }}>
+          {caption.body}
+        </p>
       </At>
-      <Caption y={1420} headline={caption.headline} body={caption.body} />
     </Canvas>
   );
 }
 
-function CourseRep({ data, caption, groupName, onTick }: SlideProps<'course-rep'>) {
-  const starters = useCountUp(data.starters, data.source === 'starters', onTick);
-  const title = data.source === 'ai' ? 'The Course Rep' : 'The Human Alarm Clock';
+function MoodSwings({ data, caption }: SlideProps<'exam-season'>) {
+  const max = Math.max(...data.months.map((m) => m.count));
   return (
-    <Canvas tone="coal" groupName={groupName}>
-      <At x={181} y={-385} kind="fade" delay={0}>
-        <motion.img src={ellipses} width={718} height={1294} alt="" initial={{ y: -120 }} animate={{ y: 0 }} transition={{ ...spring, delay: 0.05 }} />
+    <Canvas tone="cream">
+      <Header y={450} text="Mood swings" tone="cream" />
+      <At x={70} y={590} w={940} kind="fade" delay={0.1}>
+        <div className="bars" style={{ height: 620 }}>
+          {data.months.map((m, i) => {
+            const hot = m.key === data.peak;
+            const cold = m.key === data.quiet;
+            return (
+              <div key={m.key}>
+                <small>{n(Math.round(m.count / 100) / 10)}k</small>
+                <motion.i
+                  className={m.partial ? 'partial' : undefined}
+                  style={{ height: `${(m.count / max) * 82}%`, background: hot ? COLORS.red : cold ? COLORS.lavender : COLORS.coal }}
+                  initial={{ scaleY: 0 }}
+                  animate={{ scaleY: 1 }}
+                  transition={{ ...bouncy, delay: 0.25 + i * 0.06 }}
+                />
+                <span>{MONTHS[Number(m.key.slice(5)) - 1]}</span>
+              </div>
+            );
+          })}
+        </div>
       </At>
-      <At x={181} y={263} kind="pop" delay={0.2}>
-        <Avatar name={data.name} size={718} round fill="lavender" />
+      {data.months.some((m) => m.partial) && (
+        <At x={70} y={1250} w={940} kind="fade" delay={1}>
+          <span className="note">Striped months were only partly in the export, so they don't count as loudest or quietest.</span>
+        </At>
+      )}
+      <Caption headline={caption.headline} body={caption.body} delay={0.8} />
+    </Canvas>
+  );
+}
+
+function Clock({ data, caption }: SlideProps<'clock'>) {
+  const max = Math.max(...data.hours);
+  const R = 170;
+  return (
+    <Canvas tone="coal">
+      <Header y={260} text="The group clock" />
+      <At x={40} y={330} kind="pop" delay={0.15}>
+        <svg width={1000} height={900} viewBox="-500 -450 1000 900">
+          <circle r={R - 10} fill={COLORS.cream} />
+          <text y={-20} textAnchor="middle" fontFamily="var(--display)" fontSize={92} fill={COLORS.coal}>
+            {hourLabel(data.peakHour)}
+          </text>
+          <text y={48} textAnchor="middle" fontFamily="var(--text)" fontWeight={800} fontSize={30} fill={COLORS.coal} letterSpacing={3}>
+            PEAK HOUR
+          </text>
+          {data.hours.map((h, i) => {
+            const len = 30 + (h / max) * 190;
+            const a = (i / 24) * Math.PI * 2 - Math.PI / 2;
+            const peak = i === data.peakHour;
+            return (
+              <motion.line
+                key={i}
+                x1={Math.cos(a) * R}
+                y1={Math.sin(a) * R}
+                x2={Math.cos(a) * (R + len)}
+                y2={Math.sin(a) * (R + len)}
+                stroke={peak ? COLORS.yellow : i < 5 ? COLORS.lavender : COLORS.cream}
+                strokeWidth={34}
+                strokeLinecap="round"
+                initial={{ pathLength: 0, opacity: 0 }}
+                animate={{ pathLength: 1, opacity: 1 }}
+                transition={{ duration: 0.7, delay: 0.3 + i * 0.03, ease: [0.16, 1, 0.3, 1] }}
+              />
+            );
+          })}
+          {[0, 6, 12, 18].map((h) => {
+            const a = (h / 24) * Math.PI * 2 - Math.PI / 2;
+            return (
+              <text key={h} x={Math.cos(a) * 450} y={Math.sin(a) * 420 + 12} textAnchor="middle" fontFamily="var(--text)" fontWeight={800} fontSize={30} fill={COLORS.cream} opacity={0.7}>
+                {hourLabel(h)}
+              </text>
+            );
+          })}
+        </svg>
       </At>
-      <At x={47} y={960} kind="wipe" delay={0.4}>
-        <div className="namebox">
-          <span className="display" style={{ fontSize: 46 }}>
-            {title}
+      <At x={70} y={1210} w={940} kind="up" delay={0.9}>
+        <div style={{ display: 'flex', gap: 12 }}>
+          {DAYS.map((d, i) => (
+            <span key={d} style={{ flex: 1, textAlign: 'center', padding: '16px 0', fontWeight: 800, fontSize: 30, borderRadius: 999, background: i === data.peakDay ? COLORS.yellow : 'transparent', color: i === data.peakDay ? COLORS.coal : COLORS.cream, border: `3px solid ${i === data.peakDay ? COLORS.yellow : COLORS.cream}` }}>
+              {d}
+            </span>
+          ))}
+        </div>
+      </At>
+      <Caption headline={caption.headline} body={caption.body} delay={1} />
+    </Canvas>
+  );
+}
+
+function WrapCard({ card, total, depth }: { card: ChapterDataMap['main-characters']['cards'][number]; total: number; depth: number }) {
+  const size = fit(card.name, 600, 120, 60, 0.82);
+  return (
+    <motion.div
+      className="wcard"
+      initial={false}
+      animate={{ x: depth * 22, y: depth * 26, scale: 1 - depth * 0.03, opacity: depth > 3 ? 0 : 1, rotate: depth === 0 ? 0 : depth % 2 ? 1.5 : -1.5 }}
+      exit={{ x: 900, rotate: 18, opacity: 0, transition: { duration: 0.45, ease: [0.4, 0, 1, 1] } }}
+      transition={spring}
+      style={{ zIndex: total - depth }}
+    >
+      <div className="wcard-holo" />
+      <div className="wcard-face">
+        <div style={{ alignSelf: 'center', marginTop: 20 }}>
+          <Avatar name={card.name} size={440} border="rgb(255 255 255 / 0.9)" />
+        </div>
+        <div className="wcard-name" style={{ fontSize: size }}>
+          {card.name}
+        </div>
+        {card.award && <div className="wcard-award">{card.award}</div>}
+        <div className="wcard-stats">
+          <div>
+            <span>Messages</span>
+            <b>{n(card.messages)}</b>
+          </div>
+          <div>
+            <span>Of the chat</span>
+            <b>{pct(card.share)}</b>
+          </div>
+          {card.peakHour !== null && (
+            <div>
+              <span>Peak</span>
+              <b>{hourLabel(card.peakHour)}</b>
+            </div>
+          )}
+        </div>
+      </div>
+      <div className="wcard-tab">
+        <span className="display">2026 LOOKBACK</span>
+        <span>No. {card.rank} main character</span>
+      </div>
+    </motion.div>
+  );
+}
+
+function MainCharacters({ data, caption }: SlideProps<'main-characters'>) {
+  const [top, setTop] = useState(data.cards.length - 1);
+  useEffect(() => {
+    if (top === 0) return;
+    const t = window.setTimeout(() => setTop((x) => x - 1), top === data.cards.length - 1 ? 1600 : 1250);
+    return () => window.clearTimeout(t);
+  }, [top, data.cards.length]);
+  const showing = data.cards.slice(0, top + 1);
+  return (
+    <Canvas tone="coal" fill="#1b1830">
+      <div className="at" style={{ inset: 0, background: 'radial-gradient(90% 60% at 50% 30%, #5b4bd6 0%, #2a2160 45%, #141221 100%)' }} />
+      <At y={240} center kind="pop" delay={0.1}>
+        <span className="display" style={{ fontSize: 80, color: COLORS.lavender }}>
+          #{top + 1}
+        </span>
+      </At>
+      <div className="card-stack">
+        {showing.map((c) => (
+          <WrapCard key={c.name} card={c} total={data.cards.length} depth={top - c.rank + 1} />
+        )).reverse()}
+      </div>
+      <Caption headline={caption.headline} body={caption.body} center delay={1.2} plain />
+    </Canvas>
+  );
+}
+
+function Queens({ data, caption }: SlideProps<'queens'>) {
+  return (
+    <Canvas tone="cream">
+      <Header y={330} text="Queens of the group" tone="cream" />
+      <Rows tone="cream" y={480} rows={data.rows.map((r) => ({ name: r.name, line: `${n(r.count)} messages` }))} />
+      <Caption headline={caption.headline} body={caption.body} />
+    </Canvas>
+  );
+}
+
+function PairRow({ a, b, line, i, accent }: { a: string; b: string; line: string; i: number; accent: Accent }) {
+  return (
+    <motion.div initial={{ opacity: 0, scale: 0.8 }} animate={{ opacity: 1, scale: 1 }} transition={{ ...bouncy, delay: 0.3 + i * 0.12 }} style={{ display: 'flex', alignItems: 'center', gap: 34, padding: '26px 0', borderBottom: '3px solid currentColor' }}>
+      <div className="poster-face">
+        <Avatar name={a} size={130} border={COLORS.cream} />
+        <Avatar name={b} size={130} border={COLORS.cream} />
+      </div>
+      <div className="row-name">
+        <b style={{ fontSize: 40 }}>
+          {a} <span style={{ color: COLORS[accent] }}>&amp;</span> {b}
+        </b>
+        <span>{line}</span>
+      </div>
+    </motion.div>
+  );
+}
+
+function Couples({ data, caption }: SlideProps<'couples'>) {
+  const top = data.pairs[0]!;
+  return (
+    <Canvas tone="coal">
+      <Header y={260} text="Always replying each other" />
+      <At y={400} center kind="pop" delay={0.15} bounce>
+        <div style={{ display: 'inline-flex', alignItems: 'center' }}>
+          <Avatar name={top.a} size={300} border={COLORS.cream} />
+          <motion.span className="display pulse" style={{ fontSize: 140, color: COLORS.red, margin: '0 -30px', zIndex: 2 }}>
+            ♥
+          </motion.span>
+          <Avatar name={top.b} size={300} border={COLORS.cream} />
+        </div>
+      </At>
+      <At x={70} y={760} w={940} kind="fade">
+        {data.pairs.slice(1, 4).map((p, i) => (
+          <PairRow key={p.a + p.b} a={p.a} b={p.b} line={`${n(p.count)} quick replies`} i={i} accent="red" />
+        ))}
+      </At>
+      <Caption headline={caption.headline} body={caption.body} delay={0.9} note="Counted from replies within 15 minutes of each other. Nobody is confirming anything." />
+    </Canvas>
+  );
+}
+
+function Beef({ data, caption }: SlideProps<'beef'>) {
+  return (
+    <Canvas tone="coal" fill={COLORS.coal}>
+      <div className="tape" style={{ top: vy(220), transform: 'rotate(3deg)' }}>
+        <span>THE BEEF BOARD · ROUND 1 · FIGHT · THE BEEF BOARD · ROUND 2 · FIGHT · THE BEEF BOARD · </span>
+      </div>
+      <At x={70} y={420} w={940} kind="fade">
+        {data.pairs.slice(0, 3).map((p, i) => (
+          <motion.div key={p.a + p.b} initial={{ opacity: 0, x: i % 2 ? 200 : -200 }} animate={{ opacity: 1, x: 0 }} transition={{ ...bouncy, delay: 0.25 + i * 0.15 }} style={{ padding: '26px 0', borderBottom: `3px solid ${COLORS.cream}` }}>
+            <div className="vs">
+              <div className="vs-side">
+                <Avatar name={p.a} size={i === 0 ? 170 : 110} border={COLORS.cream} />
+                <b>{p.a}</b>
+              </div>
+              <span className="vs-mid">VS</span>
+              <div className="vs-side">
+                <Avatar name={p.b} size={i === 0 ? 170 : 110} border={COLORS.cream} />
+                <b>{p.b}</b>
+              </div>
+            </div>
+            <div style={{ textAlign: 'center', marginTop: 10, fontWeight: 800, fontSize: 30, color: COLORS.yellow }}>
+              {n(p.count)} rounds{p.longest ? ` · longest ${p.longest} messages back to back` : ''}
+            </div>
+          </motion.div>
+        ))}
+      </At>
+      <Caption headline={caption.headline} body={caption.body} delay={1} note="A round is 6+ fast messages going back and forth between two people." />
+    </Canvas>
+  );
+}
+
+function RealOracle({ data, caption }: SlideProps<'real-oracle'>) {
+  const ratio = useCountUp(Math.round(data.ratio * 100), true, 700);
+  return (
+    <Canvas tone="coal" fill={COLORS.coal}>
+      <img className="at spin" src={ellipses} alt="" style={{ left: 181, top: vy(-385), width: 718, opacity: 0.9 }} />
+      <At x={240} y={300} kind="pop" delay={0.1} bounce>
+        <Avatar name={data.name} size={600} border={COLORS.cream} />
+      </At>
+      <At x={47} y={860} kind="up" delay={0.4}>
+        <div className="namebox" style={{ width: 986, background: COLORS.coal, color: COLORS.cream, borderColor: COLORS.cream }}>
+          <span className="display" style={{ fontSize: 44 }}>
+            The real oracle
           </span>
-          <span className="display" style={{ fontSize: fit(data.name, 880, 82, 46) }}>
+          <span className="display" style={{ fontSize: fit(data.name, 860, 110, 54, 0.8) }}>
             {data.name}
           </span>
         </div>
+        <div style={{ textAlign: 'center', marginTop: 40 }}>
+          <span className="label">of their messages got a reply</span>
+          <span className="num" style={{ fontSize: 170, color: COLORS.lavender }}>
+            {ratio}%
+          </span>
+        </div>
+        <p className="cap-b plain" style={{ textAlign: 'center', padding: '0 40px' }}>
+          {caption.body}
+        </p>
+        <p className="note" style={{ textAlign: 'center', marginTop: 20 }}>
+          Runners up: {data.runners.map((r) => `${r.name} ${pct(r.ratio)}`).join(' · ')}
+        </p>
       </At>
-      {data.source === 'starters' ? (
-        <>
-          <At y={1400} center kind="up" delay={0.55}>
-            <span className="body-l">Broke the silence</span>
-          </At>
-          <At y={1460} center kind="up" delay={0.6}>
-            <span className="num" style={{ fontSize: 140 }}>
-              {n(starters)}
-            </span>
-          </At>
-          <At y={1650} center kind="up" delay={0.7}>
-            <span className="body-l">times this year</span>
-          </At>
-        </>
-      ) : (
-        <Caption y={1400} headline={caption.headline} body={caption.body} center delay={0.55} />
-      )}
     </Canvas>
   );
 }
 
-function ExamSeason({ data, caption, groupName }: SlideProps<'exam-season'>) {
-  const max = Math.max(1, ...data.months.map((m) => m.count));
-  const peak = data.months.reduce((a, b) => (b.count > a.count ? b : a), data.months[0]!);
+function Tribes({ data, caption }: SlideProps<'tribes'>) {
+  const list = data.tribes.slice(0, 5);
   return (
-    <Canvas tone="cream" image={bg(12)} groupName={groupName}>
-      <Header y={230} text="The Year in Messages" tone="cream" />
-      <At x={90} y={400} w={900} kind="fade" delay={0.1}>
-        <div className="months">
-          {data.months.map((m, i) => (
-            <div key={m.key}>
-              <motion.i
-                style={{ height: `${Math.max(1.5, (m.count / max) * 100)}%`, background: m.key === peak.key ? COLORS.red : COLORS.coal }}
-                initial={{ scaleY: 0 }}
-                animate={{ scaleY: 1 }}
-                transition={{ ...spring, delay: 0.2 + i * 0.04 }}
-              />
-              <span>{MONTHS[Number(m.key.slice(5, 7)) - 1]}</span>
-            </div>
-          ))}
-        </div>
+    <Canvas tone="cream">
+      <At y={250} center kind="up">
+        <span className="display" style={{ fontSize: 52 }}>
+          {caption.headline}
+        </span>
       </At>
-      {data.spikes.slice(0, 3).map((s, i) => (
-        <At key={s.start} x={90} y={1120 + i * 90} kind="wipe" delay={0.5 + i * 0.08}>
-          <Mark size={42} fill={i === 0 ? COLORS.red : COLORS.coal} ink={COLORS.cream}>
-            {dayLabel(s.date)} · {n(s.count)}
-          </Mark>
-          {s.topic && <span className="body-s spike-topic">{s.topic}</span>}
+      {list.map((t, i) => (
+        <At key={t.name} x={70} y={380 + i * 250} w={940} kind="left" delay={0.2 + i * 0.12}>
+          <div style={{ display: 'flex', gap: 24, alignItems: 'flex-start' }}>
+            <span className="display" style={{ fontSize: 64, minWidth: 60 }}>
+              {i + 1}
+            </span>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 14, minWidth: 0 }}>
+              <div>
+                <Mark size={fit(t.name, 840, 86, 48, 0.8)} fill={COLORS.coal} ink={COLORS.cream} pad={14}>
+                  {t.name}
+                </Mark>
+              </div>
+              <div className="tribe">
+                <div className="tribe-faces">
+                  {t.members.slice(0, 5).map((m) => (
+                    <Avatar key={m} name={m} size={72} border={COLORS.cream} />
+                  ))}
+                </div>
+                <span style={{ fontWeight: 700, fontSize: 26, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{t.members.slice(0, 3).join(', ')}</span>
+              </div>
+            </div>
+          </div>
         </At>
       ))}
-      <Caption y={1420} headline={caption.headline} body={caption.body} />
+      <At x={70} y={380 + list.length * 250 + 20} w={940} kind="up" delay={0.9}>
+        <p className="cap-b">
+          <span className="hl">{caption.body}</span>
+        </p>
+      </At>
     </Canvas>
   );
 }
 
-function Scroll({ top, bottom = 1700, children }: { top: number; bottom?: number; children: ReactNode }) {
+function Market({ data, caption }: SlideProps<'market'>) {
+  return (
+    <Canvas tone="coal" fill={COLORS.yellow}>
+      <div className="tape" style={{ top: vy(220), transform: 'rotate(-3deg)', background: COLORS.coal, color: COLORS.yellow }}>
+        <span>OPEN MARKET · DM FOR PRICE · NO REFUNDS · TEMU IS SHAKING · OPEN MARKET · DM FOR PRICE · NO REFUNDS · TEMU IS SHAKING · </span>
+      </div>
+      <At x={70} y={410} w={940} kind="up" delay={0.1}>
+        <div className="display" style={{ fontSize: 72, color: COLORS.coal }}>
+          {caption.headline}
+        </div>
+      </At>
+      {data.sellers.slice(0, 5).map((s, i) => (
+        <At key={s.name} x={70 + (i % 2) * 40} y={580 + i * 165} w={900} kind={i % 2 ? 'right' : 'left'} delay={0.3 + i * 0.12} bounce>
+          <div className="tag" style={{ transform: `rotate(${i % 2 ? 1.5 : -1.5}deg)` }}>
+            <Avatar name={s.name} size={96} />
+            <div className="row-name">
+              <b style={{ fontSize: 40 }}>{s.name}</b>
+              <span>{s.sells ? `Sells ${s.sells}` : 'Sells something, DM to find out'}</span>
+            </div>
+            <span className="row-count">{n(s.posts)}</span>
+          </div>
+        </At>
+      ))}
+      <At x={70} y={1420} w={940} kind="up" delay={1}>
+        <p className="cap-b plain" style={{ color: COLORS.coal }}>
+          {caption.body}
+        </p>
+        <p className="note" style={{ color: COLORS.coal, marginTop: 16 }}>
+          Number = messages with a price in them (₦, #, 5k).
+        </p>
+      </At>
+    </Canvas>
+  );
+}
+
+function Customers({ data, caption }: SlideProps<'customers'>) {
+  return (
+    <Canvas tone="coal">
+      <Header y={260} text="How much? (never buys)" />
+      {data.rows.map((r, i) => (
+        <At key={r.name} x={i % 2 ? 230 : 70} y={420 + i * 170} kind={i % 2 ? 'right' : 'left'} delay={0.25 + i * 0.12} bounce>
+          <div className="bubble">
+            <Avatar name={r.name} size={90} />
+            <div>
+              <b>"How much?"</b>
+              <br />
+              <span>
+                {r.name} · {n(r.count)} times
+              </span>
+            </div>
+          </div>
+        </At>
+      ))}
+      <Caption headline={caption.headline} body={caption.body} delay={1} note="Counted from replies to a price post within 15 minutes." />
+    </Canvas>
+  );
+}
+
+function Column({ title, rows, x, delay, unit }: { title: string; rows: Person[]; x: number; delay: number; unit: string }) {
+  return (
+    <At x={x} y={420} w={440} kind="up" delay={delay}>
+      <span className="label" style={{ marginBottom: 24 }}>
+        {title}
+      </span>
+      {rows.slice(0, 5).map((r, i) => (
+        <motion.div key={r.name} initial={{ opacity: 0, y: 30 }} animate={{ opacity: 1, y: 0 }} transition={{ ...spring, delay: delay + 0.1 + i * 0.07 }} style={{ display: 'flex', gap: 18, alignItems: 'center', padding: '18px 0' }}>
+          <span className="display" style={{ fontSize: 40, minWidth: 34 }}>
+            {i + 1}
+          </span>
+          <Avatar name={r.name} size={84} />
+          <div className="row-name">
+            <b style={{ fontSize: 34 }}>{r.name}</b>
+            <span>
+              {n(r.count)} {unit}
+            </span>
+          </div>
+        </motion.div>
+      ))}
+    </At>
+  );
+}
+
+function AskAndAnswer({ data, caption }: SlideProps<'ask-and-answer'>) {
+  return (
+    <Canvas tone="cream">
+      <Header y={260} text="The help desk" tone="cream" />
+      <Column title="Asked the most" rows={data.askers} x={70} delay={0.2} unit="questions" />
+      <Column title="Answered the most" rows={data.answerers} x={570} delay={0.4} unit="answers" />
+      <Caption headline={caption.headline} body={caption.body} delay={0.9} note="An answer = the first reply to a question within 15 minutes." />
+    </Canvas>
+  );
+}
+
+function ThePlug({ data, caption }: SlideProps<'the-plug'>) {
+  return (
+    <Canvas tone="coal">
+      <Header y={300} text="The plug" />
+      <Rows tone="coal" y={440} rows={data.rows.slice(0, 5).map((r) => ({ name: r.name, line: `${n(r.count)} links shared` }))} />
+      <At x={70} y={1240} w={940} kind="fade" delay={0.8}>
+        <span className="note">Most shared: {data.domains.slice(0, 3).map((d) => d.name).join(' · ')}</span>
+      </At>
+      <Caption headline={caption.headline} body={caption.body} delay={0.9} />
+    </Canvas>
+  );
+}
+
+function ChannelLord({ data, caption }: SlideProps<'channel-lord'>) {
+  const lord = data.rows[0]!;
+  const count = useCountUp(lord.count, true, 600);
+  const dots = Math.min(12, Math.max(3, lord.channels));
+  const R = 290;
+  const rest = data.rows.slice(1).map((r) => `${r.name} ${n(r.count)}`).join(' · ');
+  return (
+    <Canvas tone="coal">
+      <Header y={250} text="The Channel Lord" />
+      <At x={190} y={380} kind="pop" delay={0.15}>
+        <div style={{ position: 'relative', width: 700, height: 700 }}>
+          <div className="spin" style={{ position: 'absolute', inset: 0, animationDuration: '26s' }}>
+            {Array.from({ length: dots }, (_, i) => {
+              const a = (i / dots) * Math.PI * 2 - Math.PI / 2;
+              return (
+                <motion.span
+                  key={i}
+                  className="follow-dot"
+                  style={{ left: 350 + Math.cos(a) * R - 60, top: 350 + Math.sin(a) * R - 60 }}
+                  initial={{ scale: 0, opacity: 0 }}
+                  animate={{ scale: 1, opacity: 1 }}
+                  transition={{ ...bouncy, delay: 0.5 + i * 0.08 }}
+                >
+                  +
+                </motion.span>
+              );
+            })}
+          </div>
+          <div style={{ position: 'absolute', left: 170, top: 170 }}>
+            <Avatar name={lord.name} size={360} border={COLORS.green} />
+          </div>
+          <motion.span className="crown" initial={{ y: -200, rotate: -30, opacity: 0 }} animate={{ y: 0, rotate: -12, opacity: 1 }} transition={{ ...bouncy, delay: 0.9 }}>
+            👑
+          </motion.span>
+        </div>
+      </At>
+      <At y={1100} center kind="up" delay={0.4}>
+        <span className="num" style={{ fontSize: 190, color: COLORS.green }}>
+          {n(count)}
+        </span>
+        <span className="label">
+          channel links · {n(lord.channels)} different channels
+        </span>
+      </At>
+      <Caption headline={caption.headline} body={caption.body} delay={1} note={rest ? `Other channel landlords: ${rest}` : undefined} />
+    </Canvas>
+  );
+}
+
+function Ghosts({ data, caption }: SlideProps<'ghosts'>) {
+  const silent = useCountUp(data.silent, true, 500);
+  return (
+    <Canvas tone="coal">
+      <At y={560} center kind="pop" delay={0.2}>
+        <div className="ghost">
+          <svg width={300} height={340} viewBox="0 0 100 114">
+            <path d="M50 4C26 4 10 22 10 46v62l12-10 10 10 9-10 9 10 9-10 9 10 10-10 12 10V46C90 22 74 4 50 4Z" fill={COLORS.cream} />
+            <ellipse cx="37" cy="46" rx="7" ry="10" fill={COLORS.coal} />
+            <ellipse cx="63" cy="46" rx="7" ry="10" fill={COLORS.coal} />
+          </svg>
+        </div>
+      </At>
+      <At y={930} center kind="up" delay={0.4}>
+        <Big size={260} color={COLORS.lavender} stroke={COLORS.cream}>
+          {n(silent)}
+        </Big>
+        <span className="label">joined this year, never typed a word</span>
+      </At>
+      <At x={70} y={1270} w={940} kind="up" delay={0.7}>
+        <div className="stat-row" style={{ justifyContent: 'center' }}>
+          <div>
+            <b>{n(data.joined)}</b>
+            <span>Joined</span>
+          </div>
+          <div>
+            <b>{n(data.left)}</b>
+            <span>Left or removed</span>
+          </div>
+        </div>
+      </At>
+      <Caption headline={caption.headline} body={caption.body} center delay={0.9} />
+    </Canvas>
+  );
+}
+
+function Deleted({ data, caption }: SlideProps<'deleted'>) {
+  return (
+    <Canvas tone="coal" fill={COLORS.coal}>
+      <div className="tape" style={{ top: vy(240), transform: 'rotate(-5deg)' }}>
+        <span>CRIME SCENE · DO NOT CROSS · CRIME SCENE · DO NOT CROSS · CRIME SCENE · DO NOT CROSS · </span>
+      </div>
+      <div className="tape" style={{ top: vy(1180), transform: 'rotate(4deg)' }}>
+        <span>WE SAW IT · WE SAW IT · WE SAW IT · WE SAW IT · WE SAW IT · WE SAW IT · WE SAW IT · </span>
+      </div>
+      <At x={70} y={440} w={940} kind="up" delay={0.1}>
+        <div className="stat-row">
+          <div>
+            <b style={{ fontSize: 130, color: COLORS.red }}>{n(data.total)}</b>
+            <span>Deleted</span>
+          </div>
+          <div>
+            <b style={{ fontSize: 130, color: COLORS.yellow }}>{n(data.edited)}</b>
+            <span>Edited</span>
+          </div>
+        </div>
+      </At>
+      <At x={70} y={700} w={940} kind="fade" delay={0.3}>
+        <span className="label" style={{ marginBottom: 10 }}>
+          Most wanted
+        </span>
+        {data.rows.slice(0, 3).map((r, i) => (
+          <motion.div key={r.name} className="row" initial={{ opacity: 0, x: -80 }} animate={{ opacity: 1, x: 0 }} transition={{ ...spring, delay: 0.45 + i * 0.1 }} style={{ padding: '16px 0' }}>
+            <span className="rank" style={{ fontSize: 48 }}>
+              {i + 1}
+            </span>
+            <Avatar name={r.name} size={100} border={COLORS.cream} />
+            <div className="row-name">
+              <b style={{ fontSize: 42 }}>{r.name}</b>
+            </div>
+            <span className="row-count">{n(r.count)}</span>
+          </motion.div>
+        ))}
+      </At>
+      <Caption headline={caption.headline} body={caption.body} delay={0.9} />
+    </Canvas>
+  );
+}
+
+function Scroll({ top, bottom = 1660, children }: { top: number; bottom?: number; children: ReactNode }) {
   return (
     <div className="scroll" data-scroll style={{ top: vy(top), height: vy(bottom - top) }}>
       {children}
@@ -281,416 +749,264 @@ function Scroll({ top, bottom = 1700, children }: { top: number; bottom?: number
   );
 }
 
-function WordsOfYear({ data, caption, groupName }: SlideProps<'words-of-year'>) {
+function WordsOfYear({ data, caption }: SlideProps<'words-of-year'>) {
+  const max = data.words[0]?.count ?? 1;
   return (
-    <Canvas tone="cream" groupName={groupName}>
-      <At y={170} center kind="up" delay={0.05}>
-        <span className="display" style={{ fontSize: 52 }}>
-          Words of the Year
-        </span>
-      </At>
-      <Scroll top={270}>
-        {data.words.map((w, i) => (
-          <motion.div key={w.text} className="word-row" initial={{ clipPath: 'inset(0 100% 0 0)' }} animate={{ clipPath: 'inset(0 0% 0 0)' }} transition={{ ...spring, delay: 0.15 + i * 0.1 }}>
-            <span className="display rank">{i + 1}</span>
-            <div>
-              <Mark size={fit(w.text, 800, i === 0 ? 220 : 180, 64)} fill={COLORS.coal} ink={COLORS.cream}>
+    <Canvas tone="cream">
+      <Header y={250} text="The group dictionary" tone="cream" />
+      {data.words.slice(0, 7).map((w, i) => (
+        <At key={w.text} x={70} y={390 + i * 140} w={940} kind="left" delay={0.2 + i * 0.08}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 24 }}>
+            <span className="display" style={{ fontSize: 44, minWidth: 50 }}>
+              {i + 1}
+            </span>
+            <div style={{ flex: 1, position: 'relative', height: 110, display: 'flex', alignItems: 'center' }}>
+              <motion.i style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: `${(w.count / max) * 100}%`, background: i === 0 ? COLORS.yellow : COLORS.lavender, transformOrigin: 'left' }} initial={{ scaleX: 0 }} animate={{ scaleX: 1 }} transition={{ ...spring, delay: 0.3 + i * 0.08 }} />
+              <span className="display" style={{ position: 'relative', fontSize: 58, paddingLeft: 20 }}>
                 {w.text}
-              </Mark>
-              <span className="body-s count">said {n(w.count)} times</span>
-            </div>
-          </motion.div>
-        ))}
-        <div className="scroll-cap">
-          <h1 className="cap-h">
-            <span className="hl">{caption.headline}</span>
-          </h1>
-          {caption.body && (
-            <p className="cap-b">
-              <span className="hl">{caption.body}</span>
-            </p>
-          )}
-        </div>
-      </Scroll>
-    </Canvas>
-  );
-}
-
-function ThePlug({ data, caption, groupName }: SlideProps<'the-plug'>) {
-  return (
-    <Canvas tone="cream" image={bg(18)} groupName={groupName}>
-      <Header y={260} text="The Plugs" tone="cream" />
-      <RankRows tone="cream" mark="ink" rows={data.leaders.slice(0, 5).map((l) => ({ name: l.key, line: `${n(l.count)} links & files` }))} />
-      <Caption y={1400} headline={caption.headline} body={caption.body} />
-    </Canvas>
-  );
-}
-
-function VoiceNotes({ data, caption, groupName, onTick }: SlideProps<'voice-notes'>) {
-  const total = Object.values(data.media).reduce((a, b) => a + (b ?? 0), 0);
-  const shown = useCountUp(total, !(data.typesKnown && data.voice[0]), onTick);
-  const blocks = [
-    data.voice[0] && { label: 'Minister of Voice Notes', who: data.voice[0], unit: 'voice notes' },
-    data.stickers[0] && { label: 'Sticker Distribution Agent', who: data.stickers[0], unit: 'stickers' },
-  ].filter(Boolean) as { label: string; who: { key: string; count: number }; unit: string }[];
-  return (
-    <Canvas tone="coal" image={bg(6)} groupName={groupName}>
-      <Header y={230} text="Voice Notes & Stickers" tone="coal" />
-      {data.typesKnown && blocks.length ? (
-        blocks.map((b, i) => (
-          <div key={b.label}>
-            <At x={76} y={420 + i * 480} kind="up" delay={0.15 + i * 0.15}>
-              <span className="body-l">{b.label}</span>
-            </At>
-            <At x={76} y={490 + i * 480} kind="wipe" delay={0.25 + i * 0.15}>
-              <Mark size={fit(b.who.key, 700, 90, 50)} fill={COLORS.cream} ink={COLORS.coal}>
-                {b.who.key}
-              </Mark>
-            </At>
-            <At x={76} y={620 + i * 480} kind="pop" delay={0.35 + i * 0.15}>
-              <Big size={170} color={COLORS.lavender} stroke={COLORS.cream}>
-                {n(b.who.count)}
-              </Big>
-              <span className="body-l unit">{b.unit}</span>
-            </At>
-          </div>
-        ))
-      ) : (
-        <>
-          <At y={600} center kind="pop" delay={0.2}>
-            <Big size={260} color={COLORS.lavender} stroke={COLORS.cream}>
-              {n(shown)}
-            </Big>
-          </At>
-          <At y={950} center kind="up" delay={0.4}>
-            <span className="body-l">photos, videos, voice notes and stickers</span>
-          </At>
-        </>
-      )}
-      <Caption y={1440} headline={caption.headline} body={caption.body} />
-    </Canvas>
-  );
-}
-
-function AskAndAnswer({ data, caption, groupName }: SlideProps<'ask-and-answer'>) {
-  const boxes = [
-    { label: 'Asked the most', who: data.askers[0]!, unit: 'questions' },
-    ...(data.answerers[0] ? [{ label: 'Answered the most', who: data.answerers[0], unit: 'answers' }] : []),
-  ];
-  return (
-    <Canvas tone="coal" image={bg(15)} groupName={groupName}>
-      <Header y={285} text="Questions & Answers" tone="coal" />
-      {boxes.map((b, i) => (
-        <At key={b.label} x={47} y={470 + i * 420} kind="wipe" delay={0.2 + i * 0.2}>
-          <div className="namebox small">
-            <span className="display" style={{ fontSize: 40 }}>
-              {b.label}
-            </span>
-            <span className="display" style={{ fontSize: fit(b.who.key, 880, 82, 46) }}>
-              {b.who.key}
-            </span>
-            <span className="num" style={{ fontSize: 56, color: COLORS.green }}>
-              {n(b.who.count)} {b.unit}
-            </span>
-          </div>
-        </At>
-      ))}
-      <Caption y={1380} headline={caption.headline} body={caption.body} />
-    </Canvas>
-  );
-}
-
-function Deleted({ data, caption, groupName, onTick }: SlideProps<'deleted'>) {
-  const total = useCountUp(data.total, true, onTick);
-  return (
-    <Canvas tone="coal" image={bg(11)} groupName={groupName}>
-      <At y={500} center kind="up" delay={0.05}>
-        <span className="display" style={{ fontSize: 62 }}>
-          Deleted Messages
-        </span>
-      </At>
-      <At y={580} center kind="pop" delay={0.15}>
-        <span className="struck">
-          <Big size={300} color={COLORS.red} stroke={COLORS.cream}>
-            {n(total)}
-          </Big>
-        </span>
-      </At>
-      <At y={1000} center kind="up" delay={0.4}>
-        <span className="body-l">We will never know.</span>
-      </At>
-      <Caption y={1330} headline={caption.headline} body={caption.body} center />
-    </Canvas>
-  );
-}
-
-function Awards({ data, caption, groupName }: SlideProps<'awards'>) {
-  return (
-    <Canvas tone="cream" groupName={groupName}>
-      <Scroll top={150}>
-        <motion.div className="hall-head" initial={{ opacity: 0, y: 40 }} animate={{ opacity: 1, y: 0 }} transition={spring}>
-          <Mark size={58} fill={COLORS.coal} ink={COLORS.cream} pad={20}>
-            Hall of Fame
-          </Mark>
-          <span className="body-s">
-            {data.awards.length} awards. Everybody wins. No refunds. Scroll down.
-          </span>
-        </motion.div>
-        {data.awards.map((a, i) => (
-          <motion.div key={`${a.title}-${i}`} className="award-row" initial={{ opacity: 0, y: 30 }} animate={{ opacity: 1, y: 0 }} transition={{ ...spring, delay: 0.15 + Math.min(i, 6) * 0.07 }}>
-            <span className="display rank-s">{i + 1}</span>
-            <Avatar name={a.member} size={130} border={COLORS.coal} />
-            <div>
-              <span className="display award-title">{a.title}</span>
-              <span className="award-who">
-                <Mark size={34} fill={COLORS.coal} ink={COLORS.cream} font="body">
-                  {a.member}
-                </Mark>
               </span>
-              <span className="body-s award-why">{a.reason}</span>
             </div>
-          </motion.div>
-        ))}
-        <div className="scroll-cap">
-          <h1 className="cap-h">
-            <span className="hl">{caption.headline}</span>
-          </h1>
-          {caption.body && (
-            <p className="cap-b">
-              <span className="hl">{caption.body}</span>
-            </p>
-          )}
-        </div>
-      </Scroll>
-    </Canvas>
-  );
-}
-
-function BestDuo({ data, caption, groupName, onTick }: SlideProps<'best-duo'>) {
-  const count = useCountUp(data.count, true, onTick);
-  return (
-    <Canvas tone="coal" image={bg(10)} groupName={groupName}>
-      <Header y={250} text="Best Duo" tone="coal" />
-      <At x={130} y={390} kind="left" delay={0.15}>
-        <Avatar name={data.a} size={440} round border={COLORS.coal} fill="lavender" />
-      </At>
-      <At x={510} y={390} kind="pop" delay={0.3}>
-        <Avatar name={data.b} size={440} round border={COLORS.coal} fill="yellow" />
-      </At>
-      <At y={860} center kind="wipe" delay={0.45}>
-        <Mark size={fit(`${data.a} & ${data.b}`, 980, 64, 36)} fill={COLORS.cream} ink={COLORS.coal}>
-          {data.a} & {data.b}
-        </Mark>
-      </At>
-      <At y={990} center kind="up" delay={0.55}>
-        <Big size={150} color={COLORS.green} stroke={COLORS.cream}>
-          {n(count)}
-        </Big>
-        <span className="body-l" style={{ display: 'block' }}>
-          replies to each other
-        </span>
-      </At>
-      <Caption y={1300} headline={caption.headline} body={caption.body} center delay={0.7} />
-    </Canvas>
-  );
-}
-
-const TILE_FILLS = [COLORS.lavender, COLORS.yellow, COLORS.green, COLORS.red];
-
-function BoardSlide({ data, groupName, onTick }: SlideProps<'board'>) {
-  const tone: Tone = data.color === 'coal' ? 'coal' : 'cream';
-  const fill = COLORS[data.color];
-  const ink = tone === 'coal' ? COLORS.cream : COLORS.coal;
-  const paper = fill;
-  const [first, ...rest] = data.rows;
-  const count = useCountUp(first!.count, true, onTick);
-  return (
-    <Canvas tone={tone} fill={fill} groupName={groupName}>
-      <At x={76} y={150} w={930} kind="wipe" delay={0.05}>
-        <Mark size={fit(data.title, 900, 64, 40)} fill={ink} ink={paper} pad={18}>
-          {data.title}
-        </Mark>
-      </At>
-      <At x={76} y={290} kind="pop" delay={0.15}>
-        <div className="hero-av">
-          <Avatar name={first!.name} size={300} border={ink} fill={data.color === 'lavender' ? 'yellow' : 'lavender'} />
-          <span className="stamp display" style={{ background: ink, color: paper }}>
-            No.1
-          </span>
-        </div>
-      </At>
-      <At x={420} y={300} w={590} kind="left" delay={0.25}>
-        <Mark size={fit(first!.name, 560, 56, 34)} fill={ink} ink={paper}>
-          {first!.name}
-        </Mark>
-      </At>
-      <At x={420} y={420} kind="up" delay={0.35}>
-        <Big size={fit(n(first!.count), 580, 150, 90)} color={ink} stroke={ink}>
-          {n(count)}
-        </Big>
-        <span className="body-s" style={{ display: 'block', fontWeight: 800, opacity: 1 }}>
-          {data.unit}
-        </span>
-      </At>
-      {rest.map((r, i) => (
-        <At key={r.name} x={76} y={710 + i * 140} w={928} kind="left" delay={0.45 + i * 0.08}>
-          <div className="board-row" style={{ borderColor: ink }}>
-            <span className="display">{i + 2}</span>
-            <Avatar name={r.name} size={96} border={ink} fill={data.color === 'lavender' ? 'yellow' : 'lavender'} />
-            <span className="board-name">{r.name}</span>
-            <span className="board-count">{n(r.count)}</span>
+            <span className="row-count">{n(w.count)}</span>
           </div>
         </At>
       ))}
-      <At x={76} y={1320} w={928} kind="up" delay={0.8}>
-        <h1 className="cap-h">
-          <span className="hl">{data.headline}</span>
-        </h1>
-        <p className="cap-b">
-          <span className="hl">{data.body}</span>
-        </p>
-      </At>
+      <Caption headline={caption.headline} body={caption.body} delay={0.9} />
     </Canvas>
   );
 }
 
-const DAY_LETTERS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+const RECEIPT_FILLS: Accent[] = ['lavender', 'yellow', 'green', 'red'];
 
-function Weekdays({ data, caption, groupName }: SlideProps<'weekdays'>) {
-  const max = Math.max(1, ...data.days);
+function ByTheNumbers({ data, caption }: SlideProps<'by-the-numbers'>) {
   return (
-    <Canvas tone="cream" groupName={groupName}>
-      <Header y={250} text="Weekday Moods" tone="cream" />
-      <At x={76} y={400} w={928} kind="fade" delay={0.1}>
-        <div className="weekbars">
-          {data.days.map((d, i) => (
-            <div key={i}>
-              <span className="board-count">{n(d)}</span>
-              <motion.i
-                style={{ height: `${Math.max(2, (d / max) * 100)}%`, background: i === data.peak ? COLORS.red : i >= 5 ? COLORS.lavender : COLORS.coal }}
-                initial={{ scaleY: 0 }}
-                animate={{ scaleY: 1 }}
-                transition={{ ...spring, delay: 0.2 + i * 0.06 }}
-              />
-              <span className="display">{DAY_LETTERS[i]}</span>
-            </div>
-          ))}
-        </div>
-      </At>
-      <Caption y={1330} headline={caption.headline} body={caption.body} />
-    </Canvas>
-  );
-}
-
-function ByTheNumbers({ data, caption, groupName }: SlideProps<'by-the-numbers'>) {
-  return (
-    <Canvas tone="coal" groupName={groupName}>
-      <Header y={150} text="By the Numbers" tone="coal" />
-      <div className="receipts">
-        {data.stats.map((r, i) => (
-          <motion.div key={r.label} className="receipt" style={{ background: TILE_FILLS[i % 4] }} initial={{ opacity: 0, scale: 0.8 }} animate={{ opacity: 1, scale: 1 }} transition={{ ...spring, delay: 0.15 + i * 0.07 }}>
-            <span className="num" style={{ fontSize: fit(r.value, 400, 96, 52) }}>
-              {r.value}
+    <Canvas tone="coal" fill={COLORS.coal}>
+      <Header y={250} text="By the numbers" />
+      <div className="at receipts" style={{ left: 70, right: 70, top: vy(380) }}>
+        {data.stats.map((s, i) => (
+          <motion.div key={s.label} className="receipt" style={{ background: COLORS[RECEIPT_FILLS[i % 4]!] }} initial={{ opacity: 0, rotate: i % 2 ? 6 : -6, y: 80 }} animate={{ opacity: 1, rotate: 0, y: 0 }} transition={{ ...bouncy, delay: 0.15 + i * 0.08 }}>
+            <span className="receipt-label">{s.label}</span>
+            <span className="display" style={{ fontSize: fit(s.value, 400, 84, 46, 0.8) }}>
+              {s.value}
             </span>
-            <span className="receipt-label">{r.label}</span>
           </motion.div>
         ))}
       </div>
-      <Caption y={1440} headline={caption.headline} body={caption.body} delay={0.7} />
+      <Caption headline={caption.headline} body={caption.body} delay={0.9} />
     </Canvas>
   );
 }
 
-function FinalFlyer({ data, caption, groupName }: SlideProps<'final-flyer'>) {
-  const year = String(data.year ?? new Date().getFullYear());
-  const right = data.topWords.length ? { label: 'Words of the Year', items: data.topWords } : { label: 'Night Crew', items: data.nightCrew };
+function Awards({ data, caption }: SlideProps<'awards'>) {
   return (
-    <Canvas tone="cream" groupName={groupName} foot={false}>
-      <At x={0} y={0} kind="left" delay={0.1}>
-        <div className="vyear small">
-          <Big size={200} color={COLORS.yellow} stroke={COLORS.coal}>
-            {year}
-          </Big>
-        </div>
-      </At>
-      <At x={214} y={62} kind="pop" delay={0.2}>
-        <div className="poster">
-          <div className="poster-faces">
-            {data.topYappers.slice(0, 3).map((t) => (
-              <Avatar key={t} name={t} size={200} border={COLORS.coal} />
-            ))}
-          </div>
-          <span className="eyebrow">LOOKBACK {year}</span>
-          <span className="display" style={{ fontSize: fit(data.groupName ?? 'The Group', 680, 150, 60), lineHeight: 1 }}>
-            {data.groupName ?? 'The Group'}
+    <Canvas tone="cream" fill={COLORS.cream}>
+      <Scroll top={200}>
+        <div className="hall-head">
+          <span className="display" style={{ fontSize: 96, lineHeight: 1 }}>
+            Hall of Fame
           </span>
-          {data.groupTitle && (
-            <Mark size={fit(data.groupTitle, 680, 56, 34)} fill={COLORS.yellow} ink={COLORS.coal}>
-              {data.groupTitle}
-            </Mark>
-          )}
+          <span className="cap-b" style={{ marginTop: 0 }}>
+            {caption.headline}. {caption.body}
+          </span>
+          <span className="note">{data.awards.length} awards · scroll</span>
         </div>
-      </At>
-      <At x={76} y={1004} w={460} kind="up" delay={0.35}>
-        <span className="label">Top Yappers</span>
-        <ol className="tops">
-          {data.topYappers.slice(0, 5).map((t) => (
-            <li key={t}>{t}</li>
-          ))}
-        </ol>
-      </At>
-      <At x={568} y={1004} w={460} kind="up" delay={0.45}>
-        <span className="label">{right.label}</span>
-        <ol className="tops">
-          {right.items.slice(0, 5).map((t) => (
-            <li key={t}>{t}</li>
-          ))}
-        </ol>
-      </At>
-      <At x={76} y={1444} kind="up" delay={0.55}>
-        <span className="label">Messages</span>
-        <span className="num" style={{ fontSize: 100, display: 'block' }}>
-          {n(data.messages)}
-        </span>
-      </At>
-      <At x={568} y={1444} kind="up" delay={0.6}>
-        <span className="label">Peak Hour</span>
-        <span className="num" style={{ fontSize: 85, display: 'block' }}>
-          {data.peakHour === null ? '—' : hourLabel(data.peakHour)}
-        </span>
-      </At>
-      <span className="sr-only">
-        {caption.headline}. {caption.body}
-      </span>
+        {data.awards.map((a, i) => (
+          <motion.div key={a.title} className="award-row" initial={{ opacity: 0, y: 40 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, amount: 0.3 }} transition={spring}>
+            <span className="rank-s">{i + 1}</span>
+            <Avatar name={a.member} size={130} border={COLORS.coal} />
+            <div>
+              <span className="award-title">{a.title}</span>
+              <span className="award-who">{a.member}</span>
+              <span className="award-why">{a.reason}</span>
+            </div>
+          </motion.div>
+        ))}
+      </Scroll>
     </Canvas>
   );
 }
 
-type Renderers = { [K in ChapterId]: (props: SlideProps<K>) => ReactNode };
+function FinalFlyer({ data, caption }: SlideProps<'final-flyer'>) {
+  return (
+    <Canvas tone="coal" fill="#16131f">
+      <div className="at" style={{ inset: 0, background: 'radial-gradient(80% 50% at 50% 35%, #4a3cc4 0%, #1f1a3f 55%, #121018 100%)' }} />
+      <At x={130} y={230} kind="tilt" delay={0.1} bounce>
+        <div className="wcard" style={{ position: 'relative', width: 820, height: 1120 }}>
+          <div className="wcard-holo" />
+          <div className="wcard-face" style={{ paddingRight: 150 }}>
+            <img src={LOGO} alt="" style={{ width: 130, height: 130, borderRadius: '50%', background: '#fff' }} />
+            <div className="wcard-name" style={{ fontSize: fit(data.groupName ?? 'The Group', 600, 96, 52, 0.82), marginTop: 30 }}>
+              {data.groupName}
+            </div>
+            {data.groupTitle && <div className="wcard-award">{data.groupTitle}</div>}
+            <div style={{ marginTop: 40, display: 'flex', flexDirection: 'column', gap: 14 }}>
+              <span style={{ fontWeight: 800, fontSize: 26, letterSpacing: '0.06em' }}>MAIN CHARACTERS</span>
+              {data.topYappers.slice(0, 5).map((y, i) => (
+                <span key={y} style={{ fontWeight: 800, fontSize: 38, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                  {i + 1} {y}
+                </span>
+              ))}
+            </div>
+            <div className="wcard-stats">
+              <div>
+                <span>Messages</span>
+                <b>{n(data.messages)}</b>
+              </div>
+              {data.topWords[0] && (
+                <div>
+                  <span>Word of the year</span>
+                  <b style={{ fontSize: fit(data.topWords[0], 300, 64, 36, 0.8) }}>{data.topWords[0]}</b>
+                </div>
+              )}
+            </div>
+          </div>
+          <div className="wcard-tab">
+            <span className="display">2026 LOOKBACK</span>
+            <span>Same time next year</span>
+          </div>
+        </div>
+      </At>
+      <At y={1420} center kind="up" delay={0.6}>
+        <span className="cap-h plain" style={{ fontSize: 54 }}>
+          {caption.headline}
+        </span>
+      </At>
+    </Canvas>
+  );
+}
 
-export const SLIDES: Renderers = {
-  cover: Cover,
-  'headline-act': HeadlineAct,
-  'top-yappers': TopYappers,
-  'best-duo': BestDuo,
-  'night-crew': NightCrew,
-  'course-rep': CourseRep,
-  'exam-season': ExamSeason,
-  'by-the-numbers': ByTheNumbers,
-  'words-of-year': WordsOfYear,
-  'the-plug': ThePlug,
-  'voice-notes': VoiceNotes,
-  'ask-and-answer': AskAndAnswer,
-  deleted: Deleted,
-  awards: Awards,
-  'final-flyer': FinalFlyer,
-  board: BoardSlide,
-  weekdays: Weekdays,
+const BOARD_FILL: Record<Board['color'], { fill: string; tone: Tone }> = {
+  lavender: { fill: COLORS.lavender, tone: 'cream' },
+  yellow: { fill: COLORS.yellow, tone: 'cream' },
+  green: { fill: COLORS.green, tone: 'cream' },
+  red: { fill: COLORS.red, tone: 'cream' },
+  cream: { fill: COLORS.cream, tone: 'cream' },
+  coal: { fill: COLORS.coal, tone: 'coal' },
 };
 
-export const SCROLLABLE: ReadonlySet<ChapterId> = new Set(['words-of-year', 'awards']);
+function BoardSlide({ data }: SlideProps<'board'>) {
+  const { fill, tone } = BOARD_FILL[data.color];
+  const ink = tone === 'coal' ? COLORS.cream : COLORS.coal;
+  const rows = data.rows;
+  const title = (
+    <At y={250} center kind="wipe">
+      <Mark size={fit(data.title, 900, 64, 40, 0.8)} fill={ink} ink={fill} pad={22}>
+        {data.title}
+      </Mark>
+    </At>
+  );
+  const cap = <Caption headline={data.headline} body={data.body} delay={0.9} />;
+  if (data.layout === 'podium') {
+    const order = [rows[1], rows[0], rows[2]].filter(Boolean) as typeof rows;
+    const heights = [380, 520, 300];
+    return (
+      <Canvas tone={tone} fill={fill}>
+        {title}
+        <At x={70} y={420} w={940} kind="fade">
+          <div className="podium" style={{ height: 820 }}>
+            {order.map((r, i) => {
+              const place = r === rows[0] ? 1 : r === rows[1] ? 2 : 3;
+              return (
+                <div key={r.name}>
+                  <motion.div initial={{ opacity: 0, y: -120 }} animate={{ opacity: 1, y: 0 }} transition={{ ...bouncy, delay: 0.7 + (3 - place) * 0.15 }}>
+                    <Avatar name={r.name} size={place === 1 ? 200 : 150} border={ink} />
+                  </motion.div>
+                  <b>{r.name}</b>
+                  <small>
+                    {n(r.count)} {data.unit}
+                  </small>
+                  <motion.div className="block" style={{ height: heights[i], background: ink, color: fill }} initial={{ scaleY: 0 }} animate={{ scaleY: 1 }} transition={{ ...spring, delay: 0.2 + i * 0.1 }}>
+                    {place}
+                  </motion.div>
+                </div>
+              );
+            })}
+          </div>
+        </At>
+        {cap}
+      </Canvas>
+    );
+  }
+  if (data.layout === 'bars') {
+    const max = rows[0]!.count;
+    return (
+      <Canvas tone={tone} fill={fill}>
+        {title}
+        {rows.map((r, i) => (
+          <At key={r.name} x={70} y={420 + i * 170} w={940} kind="fade" delay={0.15 + i * 0.1}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 22 }}>
+              <Avatar name={r.name} size={110} border={ink} />
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', gap: 20, fontWeight: 800, fontSize: 36, marginBottom: 10 }}>
+                  <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{r.name}</span>
+                  <span>{n(r.count)}</span>
+                </div>
+                <motion.i style={{ display: 'block', height: 34, width: `${(r.count / max) * 100}%`, background: ink, transformOrigin: 'left', borderRadius: 999 }} initial={{ scaleX: 0 }} animate={{ scaleX: 1 }} transition={{ ...spring, delay: 0.3 + i * 0.1 }} />
+              </div>
+            </div>
+          </At>
+        ))}
+        {cap}
+      </Canvas>
+    );
+  }
+  return (
+    <Canvas tone={tone} fill={fill}>
+      {title}
+      <At x={110} y={440} w={860} kind="drop" bounce delay={0.15}>
+        <div style={{ background: COLORS.cream, color: COLORS.coal, padding: '50px 54px', boxShadow: '0 24px 0 rgb(0 0 0 / 0.18)', clipPath: 'polygon(0 0, 100% 0, 100% 97%, 95% 100%, 90% 97%, 85% 100%, 80% 97%, 75% 100%, 70% 97%, 65% 100%, 60% 97%, 55% 100%, 50% 97%, 45% 100%, 40% 97%, 35% 100%, 30% 97%, 25% 100%, 20% 97%, 15% 100%, 10% 97%, 5% 100%, 0 97%)' }}>
+          <div style={{ textAlign: 'center', fontWeight: 800, fontSize: 28, letterSpacing: '0.2em' }}>OFFICIAL RECEIPT</div>
+          <div style={{ borderTop: `4px dashed ${COLORS.coal}`, margin: '26px 0' }} />
+          {rows.map((r, i) => (
+            <div key={r.name} style={{ display: 'flex', alignItems: 'center', gap: 20, padding: '14px 0', fontWeight: 800, fontSize: 36 }}>
+              <span style={{ minWidth: 40 }}>{i + 1}</span>
+              <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{r.name}</span>
+              <span>{n(r.count)}</span>
+            </div>
+          ))}
+          <div style={{ borderTop: `4px dashed ${COLORS.coal}`, margin: '26px 0 14px' }} />
+          <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 800, fontSize: 28 }}>
+            <span>UNIT</span>
+            <span style={{ textTransform: 'uppercase' }}>{data.unit}</span>
+          </div>
+        </div>
+      </At>
+      {cap}
+    </Canvas>
+  );
+}
 
-export function SlideBody({ chapter, groupName, onTick }: { chapter: Chapter; groupName: string | null; onTick: () => void }) {
-  const Render = SLIDES[chapter.id] as (p: SlideProps<typeof chapter.id>) => ReactNode;
-  return <Render data={chapter.data as never} caption={chapter.caption} groupName={groupName} onTick={onTick} />;
+type SlideComponent = (props: SlideProps<never>) => ReactNode;
+
+const SLIDES: Record<ChapterId, SlideComponent> = {
+  cover: Cover as SlideComponent,
+  'big-number': BigNumber as SlideComponent,
+  'headline-act': HeadlineAct as SlideComponent,
+  'breaking-news': BreakingNews as SlideComponent,
+  'exam-season': MoodSwings as SlideComponent,
+  clock: Clock as SlideComponent,
+  'main-characters': MainCharacters as SlideComponent,
+  queens: Queens as SlideComponent,
+  couples: Couples as SlideComponent,
+  beef: Beef as SlideComponent,
+  'real-oracle': RealOracle as SlideComponent,
+  tribes: Tribes as SlideComponent,
+  market: Market as SlideComponent,
+  customers: Customers as SlideComponent,
+  'ask-and-answer': AskAndAnswer as SlideComponent,
+  'the-plug': ThePlug as SlideComponent,
+  'channel-lord': ChannelLord as SlideComponent,
+  ghosts: Ghosts as SlideComponent,
+  deleted: Deleted as SlideComponent,
+  'words-of-year': WordsOfYear as SlideComponent,
+  'by-the-numbers': ByTheNumbers as SlideComponent,
+  awards: Awards as SlideComponent,
+  'final-flyer': FinalFlyer as SlideComponent,
+  board: BoardSlide as SlideComponent,
+};
+
+export const SCROLLABLE: ReadonlySet<ChapterId> = new Set(['awards']);
+
+export function SlideBody({ chapter, groupName }: { chapter: Chapter; groupName: string | null }) {
+  const Comp = SLIDES[chapter.id];
+  return <Comp data={chapter.data as never} caption={chapter.caption} groupName={groupName} />;
 }

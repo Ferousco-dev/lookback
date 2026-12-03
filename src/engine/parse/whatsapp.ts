@@ -1,3 +1,4 @@
+import { isVisibleName } from './names';
 import { unzipSync } from 'fflate';
 import { ChatError, type ChatMessage, type DateOrder, type MediaKind, type ParsedChat, type Platform, type SystemEvent, type SystemEventType } from '../types';
 
@@ -39,10 +40,10 @@ const ATTACHED_PREFIX: [RegExp, MediaKind][] = [
 
 const SYSTEM_PATTERNS: [RegExp, SystemEventType][] = [
   [/\bcreated (?:the )?group\b|\bcreated this group\b/i, 'created'],
-  [/\bjoined using (?:this group's|an) invite link\b|\bjoined from the community\b|\bjoined\b$/i, 'joined'],
+  [/\bjoined using (?:this group's|an) invite link\b|\bjoined from the community\b|\bjoined\b\.?$/i, 'joined'],
   [/\badded\b/i, 'added'],
   [/\bremoved\b/i, 'removed'],
-  [/\bleft$/i, 'left'],
+  [/\bleft\.?$/i, 'left'],
   [/\bchanged (?:the subject|the group name|this group's name)\b/i, 'renamed'],
   [/\b(?:changed|deleted) (?:this group's|the group) icon\b/i, 'icon'],
   [/\bchanged the group description\b/i, 'description'],
@@ -153,7 +154,7 @@ function toEvent(ts: number, text: string): SystemEvent {
   const type = systemType(clean);
   const event: SystemEvent = { ts, type, text: clean };
   const actorMatch = /^(.+?) (?:added|removed|left|joined|created|changed|deleted)\b/.exec(clean);
-  if (actorMatch && actorMatch[1]!.toLowerCase() !== 'you') event.actor = actorMatch[1]!.trim();
+  if (actorMatch && actorMatch[1]!.toLowerCase() !== 'you') event.actor = actorMatch[1]!.replace(/^~\s*/, '').trim();
   if (type === 'added' || type === 'removed') {
     const subj = /\b(?:added|removed) (.+)$/.exec(clean);
     if (subj) event.subjects = splitNames(subj[1]!);
@@ -173,6 +174,12 @@ export function parseWhatsApp(text: string, sourceFile = 'chat.txt'): ParsedChat
   const messages: ChatMessage[] = [];
   const events: SystemEvent[] = [];
   const systemAuthors = new Map<string, number>();
+  const blanks = new Map<string, string>();
+  const visible = (raw: string) => {
+    if (isVisibleName(raw)) return raw;
+    if (!blanks.has(raw)) blanks.set(raw, blanks.size ? `Invisible Name ${blanks.size + 1}` : 'Invisible Name');
+    return blanks.get(raw)!;
+  };
 
   for (const e of entries) {
     if (!valid(e, dateOrder)) continue;
@@ -183,7 +190,7 @@ export function parseWhatsApp(text: string, sourceFile = 'chat.txt'): ParsedChat
       continue;
     }
 
-    const author = e.body.slice(0, sep).replace(BIDI, '').replace(/^~\s*/, '').trim() || 'Mystery Member';
+    const author = visible(e.body.slice(0, sep).replace(BIDI, '').replace(/^~\s*/, '').trim());
     const rawBody = e.body.slice(sep + 2);
     const markedSystem = /^‎/.test(rawBody);
     let body = rawBody.replace(BIDI, '').trim();
@@ -218,9 +225,9 @@ export function parseWhatsApp(text: string, sourceFile = 'chat.txt'): ParsedChat
   const fromRename = renamed && /to ["“](.+)["”]\.?$/.exec(renamed.text)?.[1];
   const created = events.find((e) => e.type === 'created');
   const fromCreated = created && /created (?:the )?group ["“](.+)["”]\.?$/i.exec(created.text)?.[1];
-  const fromIos = [...systemAuthors].sort((a, b) => b[1] - a[1])[0]?.[0];
+  const fromIos = platform === 'ios' ? [...systemAuthors].sort((a, b) => b[1] - a[1])[0]?.[0] : undefined;
   const fromFile = /WhatsApp Chat (?:with|-) (.+?)(?:\.txt)?$/i.exec(sourceFile.split('/').pop() ?? '')?.[1];
-  const groupName = fromRename ?? fromCreated ?? fromIos ?? fromFile;
+  const groupName = fromRename ?? fromCreated ?? fromFile ?? fromIos;
 
   const result: ParsedChat = { messages, events, platform, dateOrder, sourceFile, unparsedLines: unparsed };
   if (groupName) result.groupName = groupName;

@@ -1,24 +1,31 @@
 export const CHAPTER_IDS = [
   'cover',
+  'big-number',
   'headline-act',
-  'top-yappers',
-  'best-duo',
-  'night-crew',
-  'course-rep',
+  'breaking-news',
   'exam-season',
-  'by-the-numbers',
-  'words-of-year',
-  'the-plug',
-  'voice-notes',
+  'clock',
+  'main-characters',
+  'queens',
+  'couples',
+  'beef',
+  'real-oracle',
+  'tribes',
+  'market',
+  'customers',
   'ask-and-answer',
+  'the-plug',
+  'channel-lord',
+  'ghosts',
   'deleted',
+  'words-of-year',
+  'by-the-numbers',
   'awards',
   'final-flyer',
   'board',
-  'weekdays',
 ] as const;
 
-export const CODE_ONLY: ReadonlySet<string> = new Set(['board', 'weekdays']);
+export const CODE_ONLY: ReadonlySet<string> = new Set(['board']);
 
 export type ChapterId = (typeof CHAPTER_IDS)[number];
 

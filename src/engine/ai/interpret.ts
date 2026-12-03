@@ -10,41 +10,56 @@ export interface Award {
   reason: string;
 }
 
+export interface Tribe {
+  name: string;
+  line: string;
+  members: string[];
+}
+
 export interface Interpretation {
   wordsOfTheYear: { text: string; count: number }[];
   burstTopics: Record<number, string>;
   awards: Award[];
   courseRep: { member: string; reason: string } | null;
   groupPersonality: { title: string; line: string } | null;
+  tribes: Tribe[];
+  market: { member: string; sells: string }[];
   captions: Partial<Record<ChapterId, Caption>>;
   dropped: { field: string; reason: string }[];
 }
 
 const CHAPTER_BRIEFS: Record<ChapterId, string> = {
   cover: 'Opening flyer for the whole group and year. Do not repeat the group name in the headline.',
+  'big-number': 'The total number of messages this year (FACTS.totals.messages) and words typed (FACTS.totals.words).',
   'headline-act': 'Only the single busiest burst, FACTS.bursts[0]: its day, message count and what it was about.',
-  'top-yappers': 'The members who sent the most messages, FACTS.leaders.talkers.',
-  'best-duo': 'The two members who reply to each other the most, FACTS.duo.',
-  'night-crew': 'The hour of the day the group is busiest (FACTS.rhythm.peakHour) and who stays up after midnight, FACTS.leaders.night.',
-  'course-rep': 'The member who posts announcements and keeps everyone informed.',
-  'exam-season': 'How activity rose and fell across the months, and the loudest spikes.',
-  'by-the-numbers': 'The whole year in raw counts: words, photos, voice notes, links, longest streak, busiest weekday.',
+  'breaking-news': 'All five loudest bursts in FACTS.bursts, told like breaking news headlines.',
+  'exam-season': 'How activity rose and fell across the months: FACTS.peakMonth and FACTS.quietestMonth.',
+  clock: 'The hour of the day the group is busiest (FACTS.rhythm.peakHour) and how little happens after midnight (FACTS.rhythm.nightSharePercent).',
+  'main-characters': 'The five members who sent the most messages, FACTS.leaders.talkers. They are the main characters.',
+  queens: 'The women in FACTS.members marked queen: true who talked the most.',
+  couples: 'The pairs who reply to each other the most, FACTS.duo first. Campus couples, allegedly. Never claim they are dating.',
+  beef: 'The pairs in FACTS.backAndForth who keep going back and forth fast: the beef board, all in good fun.',
+  'real-oracle': 'The member whose messages pull the most replies (repliesReceived compared with messages): the one everybody listens to.',
+  tribes: 'The interest tribes you found (your tribes picks).',
+  market: 'The sellers in your market picks: who sells what in this group. Jumia, Konga and Temu are shaking.',
+  customers: 'Members who keep replying to price posts: always asking how much, rarely buying.',
+  'ask-and-answer': 'Who asked the most questions and who answered the most: the help desk.',
+  'the-plug': 'Who shares the most links, FACTS.leaders.links.',
+  'channel-lord': 'Who keeps dropping WhatsApp channel links, FACTS.channels: parking everybody in their channels.',
+  ghosts: 'Of FACTS.totals.joined people who joined this year, FACTS.totals.silentMembers never sent a message; FACTS.totals.left people left or were removed.',
+  deleted: 'Deleted messages (FACTS.totals.deleted, FACTS.leaders.deleted) and edited ones (FACTS.totals.edited): the crime scene.',
   'words-of-year': 'The words and phrases this group lived on (your wordsOfTheYear picks).',
-  'the-plug': 'Who shares the most links, files and materials, FACTS.leaders.links.',
-  'voice-notes': 'Voice notes and stickers, FACTS.leaders.voiceNotes and FACTS.leaders.stickers.',
-  'ask-and-answer': 'Who asked the most questions and who answered the most.',
-  deleted: 'Deleted messages, FACTS.totals.deleted and FACTS.leaders.deleted.',
+  'by-the-numbers': 'The whole year in raw counts: words, media, emoji, links, longest streak.',
   awards: 'The Hall of Fame, a long list of awards for everyone: hype up the ceremony, no single winner.',
   'final-flyer': 'Closing flyer, a warm sign-off for the year.',
   board: '',
-  weekdays: '',
 };
 
 const PHONE_NAME = /^\+?[\d\s()-]{7,}$/;
 const NUMBER_RE = /\d[\d,]*(?:\.\d+)?/g;
 
 export function displayName(name: string): string {
-  return PHONE_NAME.test(name) ? `### *** ${name.replace(/\D/g, '').slice(-3)}` : name;
+  return PHONE_NAME.test(name) ? `### *** ${name.replace(/\D/g, '').slice(-4)}` : name;
 }
 
 const hourLabel = (h: number | null) => (h === null ? null : h === 0 ? '12 AM' : h === 12 ? '12 PM' : h < 12 ? `${h} AM` : `${h - 12} PM`);
@@ -67,7 +82,7 @@ function spread<T>(items: readonly T[], n: number): T[] {
   return Array.from({ length: n }, (_, i) => items[Math.floor(i * step)]!);
 }
 
-export function buildFacts(stats: GroupStats, chat: ParsedChat) {
+export function buildFacts(stats: GroupStats, chat: ParsedChat, queens: ReadonlySet<string> = new Set()) {
   const texts = chat.messages.filter((m) => m.kind === 'text' && m.text.trim());
   const sampleFor = (pick: (m: ChatMessage) => boolean, n: number) => spread(texts.filter(pick), n).map((m) => scrub(m.text)).filter(Boolean);
   const awardees = stats.members.filter((m) => displayName(m.name).trim().length > 0).slice(0, AI_LIMITS.maxAwardees);
@@ -77,6 +92,7 @@ export function buildFacts(stats: GroupStats, chat: ParsedChat) {
     totals: stats.totals,
     rhythm: { peakHour: hourLabel(stats.rhythm.peakHour), nightSharePercent: Math.round(stats.rhythm.nightShare * 100) },
     duo: stats.duo && { members: [displayName(stats.duo.a), displayName(stats.duo.b)], replies: stats.duo.count },
+    backAndForth: stats.beefs.slice(0, 3).map((b) => ({ members: [displayName(b.a), displayName(b.b)], rallies: b.rallies, longestRally: b.longest })),
     busiestDay: stats.days.busiest && { date: dayLabel(stats.days.busiest.date), messages: stats.days.busiest.count },
     longestStreakDays: stats.days.longestStreak?.days ?? null,
     peakMonth: monthLabel(stats.peakMonth),
@@ -91,6 +107,11 @@ export function buildFacts(stats: GroupStats, chat: ParsedChat) {
       members: b.members,
       sample: sampleFor((m) => m.ts >= b.start && m.ts <= b.end, AI_LIMITS.maxSamplePerDay),
     })),
+    channels: {
+      total: stats.members.reduce((a, m) => a + m.channels, 0),
+      people: stats.members.filter((m) => m.channels > 0).length,
+      top: [...stats.members].sort((a, b) => b.channels - a.channels).filter((m) => m.channels > 0).slice(0, 3).map((m) => ({ member: displayName(m.name), links: m.channels, differentChannels: m.channelSet.size })),
+    },
     wordCandidates: [...stats.wordCandidates.phrases, ...stats.wordCandidates.words].slice(0, AI_LIMITS.maxWordCandidates).map((c) => ({ text: c.key, count: c.count })),
     members: awardees.map((s) => ({
       member: displayName(s.name),
@@ -103,6 +124,11 @@ export function buildFacts(stats: GroupStats, chat: ParsedChat) {
       answers: s.answers,
       starters: s.starters,
       deleted: s.deleted,
+      tags: s.mentions,
+      priceMessages: s.prices,
+      repliesReceived: s.pulled,
+      ...(queens.has(s.name) ? { queen: true } : {}),
+      distinctWords: s.distinct,
       sample: sampleFor((m) => m.author === s.name, AI_LIMITS.maxSamplePerMember),
     })),
   };
@@ -124,6 +150,9 @@ Rules:
 - Awards: be wildly creative. Hand a funny made-up title (at most 8 words) to as many members in FACTS.members as you can, up to ${MAX_AWARDS}, one title each, no two the same. Read each member's sample to find their persona: the lover boy, the sugar mommy, the one who says rubbish with full chest, the bookworm, the pastor, the gist merchant, the motivational speaker, the ghost. Styles to riff on, not copy: ${AWARD_IDEAS.join('; ')}. Each gets a one-line reason built on their real numbers or habits, written like a roast at a dinner award night.
 - courseRep: the member who posts announcements and keeps everyone informed, with a funny one-line reason.
 - groupPersonality: a short funny title for the whole group and one line explaining it.
+- tribes: from each member's distinctWords and sample, find 3 to 6 interest tribes in this group (Anime Lovers, Football Pundits, Politics Debaters, Gamers, Crypto Bros, Gym Rats, whatever is really there). Each tribe: a funny name (at most 5 words), 2 to 6 members whose words clearly show it, and one roast line. Only make a tribe the words support.
+- market: for members with priceMessages above 0 whose sample or distinctWords show they sell something, say what they sell in at most 6 words (perfume, food, gadgets, data, Temu hauls, ...). Skip members who only mention fees or prices.
+- Members marked queen: true are women; give them titles that fit (Queen, Mummy, Madam) where it lands. Never guess anyone else's gender.
 - captions: one per chapter in CHAPTERS, in order. Headline up to 9 words, body up to 30 words. Each caption must be funny. No hashtags.`;
 
 function schemaFor(chapters: readonly ChapterId[], members: string[], bursts: number): Schema {
@@ -153,6 +182,18 @@ function schemaFor(chapters: readonly ChapterId[], members: string[], bursts: nu
         required: ['member', 'reason'],
       },
       groupPersonality: { type: 'OBJECT', properties: { title: { type: 'STRING' }, line: { type: 'STRING' } }, required: ['title', 'line'] },
+      tribes: {
+        type: 'ARRAY',
+        items: {
+          type: 'OBJECT',
+          properties: { name: { type: 'STRING' }, line: { type: 'STRING' }, members: { type: 'ARRAY', items: { type: 'STRING', enum: members.length ? members : ['none'] } } },
+          required: ['name', 'line', 'members'],
+        },
+      },
+      market: {
+        type: 'ARRAY',
+        items: { type: 'OBJECT', properties: { member: { type: 'STRING', enum: members.length ? members : ['none'] }, sells: { type: 'STRING' } }, required: ['member', 'sells'] },
+      },
       captions: {
         type: 'ARRAY',
         items: {
@@ -172,6 +213,8 @@ interface Raw {
   awards?: { member?: string; title?: string; reason?: string }[];
   courseRep?: { member?: string; reason?: string };
   groupPersonality?: { title?: string; line?: string };
+  tribes?: { name?: string; line?: string; members?: string[] }[];
+  market?: { member?: string; sells?: string }[];
   captions?: { chapter?: string; headline?: string; body?: string }[];
 }
 
@@ -247,6 +290,25 @@ export function validate(raw: Raw, facts: Facts, isQuote: (text: string) => bool
   const gp = raw.groupPersonality;
   const groupPersonality = gp && clean(gp.title) && honest('groupPersonality', `${gp.title} ${gp.line}`) ? { title: clean(gp.title), line: clean(gp.line) } : null;
 
+  const tribes: Tribe[] = [];
+  for (const t of raw.tribes ?? []) {
+    const name = clean(t.name);
+    const line = clean(t.line);
+    const tm = [...new Set((t.members ?? []).map(clean).filter((m) => members.has(m)))];
+    if (!name || name.split(/\s+/).length > 6 || tm.length < 2 || tribes.some((x) => x.name.toLowerCase() === name.toLowerCase())) continue;
+    if (honest(`tribes.${name}`, `${name} ${line}`)) tribes.push({ name, line, members: tm.slice(0, 6) });
+    if (tribes.length >= 6) break;
+  }
+
+  const sellers = new Set(facts.members.filter((m) => m.priceMessages > 0).map((m) => m.member));
+  const market: Interpretation['market'] = [];
+  for (const x of raw.market ?? []) {
+    const member = clean(x.member);
+    const sells = clean(x.sells);
+    if (!sellers.has(member) || !sells || sells.split(/\s+/).length > 8 || market.some((y) => y.member === member)) continue;
+    if (honest(`market.${member}`, sells)) market.push({ member, sells });
+  }
+
   const captions: Interpretation['captions'] = {};
   for (const c of raw.captions ?? []) {
     const id = CHAPTER_IDS.find((x) => x === c.chapter);
@@ -255,7 +317,7 @@ export function validate(raw: Raw, facts: Facts, isQuote: (text: string) => bool
     if (honest(`captions.${id}`, `${caption.headline} ${caption.body}`)) captions[id] = caption;
   }
 
-  return { wordsOfTheYear, burstTopics, awards, courseRep, groupPersonality, captions, dropped };
+  return { wordsOfTheYear, burstTopics, awards, courseRep, groupPersonality, tribes, market, captions, dropped };
 }
 
 const QUOTE_RUN = 6;
